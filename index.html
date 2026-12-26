@@ -121,7 +121,7 @@ button.line{background:none;color:var(--ink);border:1px solid #77747a}button:dis
 <section class="band q"><div class="in"><h2>價格怎麼算</h2><dl id="rates"></dl></div></section>
 <footer class="band" style="padding-block:0"><div class="in"><div class="brand"><img src="logo.svg?v=2" alt="" width="72" height="48"><p><b>YT Vibe Studio</b></p></div></div></footer>
 
-<script src="config.js?v=2"></script>
+<script src="config.js?v=3"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="stage.js?v=3"></script>
@@ -354,7 +354,9 @@ $('forget').onclick=()=>{try{localStorage.removeItem('orders')}catch(e){}order=n
 setInterval(()=>{if(!Stage&&order&&tab===2)hud(null)},5000);
 chips();
 if(!live){$('try').hidden=false;$('qno').value='11';$('qcode').value='DEMO11'}
-$('demo').hidden=live;if(/^https:\/\/script\.google\.com\//.test(window.ADMIN_URL||'')){$('adm').href=window.ADMIN_URL;$('adm').hidden=false}
+$('demo').hidden=live;// 其他管理員用 #team 開一次，這台裝置的「管理」就會連到他們的入口
+let team=location.hash==='#team';try{if(team)localStorage.setItem('team','1');else team=localStorage.getItem('team')==='1'}catch(e){}
+const admUrl=team&&window.ADMIN_URL_TEAM||window.ADMIN_URL||'';if(/^https:\/\/script\.google\.com\//.test(admUrl)){$('adm').href=admUrl;$('adm').hidden=false}
 scene();
 logo('');
 load().then(()=>{api('getLogo').catch(()=>'').then(s=>s||C?.logoText?logo(s):0).catch(()=>{});if(live&&C&&saved().length){const x=saved()[0];open1(x.no,x.code)}});
