@@ -195,7 +195,7 @@ window.Stage=(()=>{
   const put=(p,o,x,y,z)=>{o.position.set(x,y,z);p.add(o);return o};
   // 機身：寬 392、深 406、高 478 mm
   const Y0=-70,Y1=408,front=[],lift=new T.Group();S.add(lift);
-  for(const x of[-184,184])for(const z of[-190,190])put(S,rb(24,Y1-Y0,24,7,shell),x,(Y0+Y1)/2,z);
+  for(const x of[-184,184])for(const z of[-190,190]){const o=put(S,rb(24,Y1-Y0,24,7,shell),x,(Y0+Y1)/2,z);if(z>0)front.push(o)}
   for(const y of[Y0+14,Y1-12]){for(const z of[-190,190]){const o=put(S,rb(392,28,24,7,shell),0,y,z);if(z>0&&y>0)front.push(o)}for(const x of[-184,184]){const o=rb(380,28,24,7,shell);o.rotation.y=Math.PI/2;put(S,o,x,y,0)}}
   put(S,rb(360,460,6,3,dark),0,169,-196);put(S,rb(360,8,370,3,dark),0,Y0+20,0);
   for(const x of[-184,184]){const o=new T.Mesh(new T.PlaneGeometry(356,430),glass);o.rotation.y=Math.PI/2;put(S,o,x,169,0)}
@@ -211,7 +211,8 @@ window.Stage=(()=>{
   const bed=new T.Group();S.add(bed);put(bed,rb(262,262,3,6,plate),0,-1.6,0).rotation.x=-Math.PI/2;put(bed,rb(270,270,9,8,dark),0,-8,0).rotation.x=-Math.PI/2;put(bed,rb(70,8,16,3,steel),0,-7,138);
   {const p=[];for(let i=-112;i<=112;i+=32)p.push(-124,.05,i,124,.05,i,i,.05,-124,i,.05,124);const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));bed.add(new T.LineSegments(g,new T.LineBasicMaterial({color:0x8d8371,transparent:true,opacity:.28})))}
   const geo=new T.CylinderGeometry(.5,.5,1,6,1,true);geo.rotateX(Math.PI/2);
-  let el=.36,D=null,plates=[],act=-1,mesh=null,mode='loop',p=0,play=!calm,near=true,ang=.42,drag=null,vis=true,last=0,look=V(0,40,0),dist=600,hx=0,hz=0,onT=()=>{},dirty=true;
+  // 鏡頭只在正面左右擺，不會繞到背板後面
+  const lim=a=>Math.max(-.85,Math.min(.85,a));let home=.34,sw=0,el=.36,D=null,plates=[],act=-1,mesh=null,mode='loop',p=0,play=!calm,near=true,ang=.42,drag=null,vis=true,last=0,look=V(0,40,0),dist=600,hx=0,hz=0,onT=()=>{},dirty=true;
   function build(i){
     if(act===i)return;act=i;if(mesh){bed.remove(mesh);mesh.material.dispose();mesh.dispose()}
     const P=plates[i];mesh=new T.InstancedMesh(geo,new T.MeshStandardMaterial({roughness:.5,envMapIntensity:.5,metalness:0,side:T.DoubleSide}),P.n);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=big;
@@ -228,7 +229,7 @@ window.Stage=(()=>{
       return{t:P.t||1,tm:Array.isArray(P.tm)&&P.tm.length===P.n+1?P.tm:null,total:P.n,n:i,g,cum,L,cols,cx:(x0+x1)/2,cz:(z0+z1)/2,w:Math.max(x1-x0,z1-z0),top:L.length?L[L.length-1].z:1}}).filter(P=>P.L.length);
     if(!plates.length){D=null;return}
     const sum=plates.reduce((a,P)=>a+P.t,0);let a=0;for(const P of plates){P.a=a/sum;a+=P.t;P.b=a/sum}
-    dirty=true;force=true;ang=plates[0].top<plates[0].w*.25?.16:.34;aim(true);
+    dirty=true;force=true;ang=plates[0].top<plates[0].w*.25?.16:.34;home=ang;sw=0;aim(true);
   }
   const at=q=>{const i=Math.max(0,plates.findIndex(P=>q<P.b)),k=q>=1?plates.length-1:i,P=plates[k],u=Math.min(1,Math.max(0,(q-P.a)/(P.b-P.a)));let j=P.L.length-1;while(j>0&&P.L[j].f>u)j--;const l=P.L[j],to=P.L[j+1]?P.L[j+1].f:1;return{k,P,j,l,r:u<l.f?0:Math.min(1,(u-l.f)/Math.max(1e-6,to-l.f)),pre:u<P.L[0].f}};
   function aim(now){
@@ -249,7 +250,7 @@ window.Stage=(()=>{
     let tx=G[o]+(G[o+2]-G[o])*u,tz=G[o+1]+(G[o+3]-G[o+1])*u,ty=a.l.z;if(done){tx=-120;tz=-120;ty=P.top+38}
     const k=Math.min(1,dt*9);hx+=(tx-hx)*k;hz+=(tz-hz)*k;bed0+=(ty-bed0)*(calm||dt>1?1:Math.min(1,dt*6));
     pose(done);
-    if(done&&play&&!drag&&!calm)ang+=dt*.25;aim(dt>1);view();onT({p:done?1:mode==='loop'?Math.min(1,p):p,layer:done?P.total:a.pre?0:a.l.n,total:P.total,plate:a.k+1,plates:plates.length});
+    if(done&&play&&!drag&&!calm){sw+=dt*.45;ang=lim(home+.6*Math.sin(sw))}aim(dt>1);view();onT({p:done?1:mode==='loop'?Math.min(1,p):p,layer:done?P.total:a.pre?0:a.l.n,total:P.total,plate:a.k+1,plates:plates.length});
   }
   function pose(done){
     lift.position.y=bed0;gan.position.z=hz;hd.position.set(hx,.15,hz);hot.intensity=done?0:.5;
@@ -291,7 +292,7 @@ window.Stage=(()=>{
   const size=()=>{const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;R.setPixelRatio(Math.min(devicePixelRatio||1,big?2:1.6));R.setSize(w,h,false);cam.aspect=w/h;const lift=h<700?-.02:0;cam.setViewOffset(w,h,big?-w*.05:0,h*lift,w,h);cam.updateProjectionMatrix();dirty=true;if(D)aim(true)};
   const ro=new ResizeObserver(size);ro.observe(cv);size();
   const io=new IntersectionObserver(e=>{vis=e[0].isIntersecting});io.observe(cv);
-  cv.onpointerdown=e=>{drag={x:e.clientX,a:ang};cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(drag){ang=drag.a-(e.clientX-drag.x)*.008;ang=near?ang:Math.max(-.9,Math.min(.9,ang));dirty=true}};cv.onpointerup=cv.onpointercancel=()=>drag=null;
+  cv.onpointerdown=e=>{drag={x:e.clientX,a:ang};cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(drag){home=ang=lim(drag.a-(e.clientX-drag.x)*.008);sw=0;dirty=true}};cv.onpointerup=cv.onpointercancel=()=>drag=null;
   const api={auto:true,load,frame,
     set(o){if('mode'in o)mode=o.mode;if('clock'in o)clock=o.clock;if('src'in o)src=o.src;if('p'in o)p=o.p;if('play'in o)play=o.play;if('near'in o){near=o.near;if(!near)ang=Math.max(-.5,Math.min(.5,Math.atan2(Math.sin(ang),Math.cos(ang))));if(calm)aim(true)}if('hold'in o)drag2=o.hold;dirty=true},
     get p(){return Math.min(1,p)},get play(){return play},get near(){return near},get mode(){return mode},onTick(f){onT=f}};
