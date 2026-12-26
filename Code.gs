@@ -9,7 +9,11 @@
  *    執行身分：我　／　誰可以存取：所有人　→ 部署，複製 /exec 結尾的網址
  * 5. 把網址填進 GitHub 上 config.js 的 API_URL
  *
- * 之後改價錢、改狀態都在試算表裡改，不用動程式，也不用重新部署。
+ * 管理頁（只有自己能開）：
+ * 檔案旁邊按「＋」→ HTML → 取名 admin，貼上 admin.html。再新增一個部署作業，
+ * 執行身分：我　／　誰可以存取：只有我自己。這個網址就是管理頁。
+ *
+ * 之後改價錢、改狀態都在管理頁或試算表裡改，不用動程式，也不用重新部署。
  *
  * 收款：在「設定」填街口和銀行資料。核對完一件的金額，就把它填進「實收」，
  * 對方查詢時才會看到付款方式。確認入帳後勾「已付款」。
@@ -27,6 +31,7 @@ var HEAD = ['編號', '狀態', '報名時間', '暱稱', '聯絡方式', '作�
 var START_COL = HEAD.indexOf('開始時間') + 1;
 var STATUS = ['排隊中', '列印中', '可取件', '已完成', '退件', '已取消'];
 var MAX_MB = 20;
+var SITE = 'https://paco455180.github.io/yt-3d-print/';
 
 var DEFAULTS = [
   ['網站名稱', '3D 列印排隊', '顯示在網頁最上面'],
@@ -96,8 +101,15 @@ function setup() {
   }
 }
 
-/** 直接打開網址只會看到這行，用來確認後台有沒有活著。 */
+/**
+ * 主人用自己的帳號打開，會看到管理頁；其他人只會看到一行運作狀態。
+ * 管理頁另外部署一份「誰可以存取：只有我自己」，由 Google 登入把關。
+ */
 function doGet() {
+  if (isOwner_()) {
+    return HtmlService.createHtmlOutputFromFile('admin').setTitle('列印管理')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  }
   return out_({ ok: true, data: '3D 列印排隊後台運作正常' });
 }
 
@@ -293,6 +305,102 @@ function cancelOrder(json) {
     lock.releaseLock();
   }
   return JSON.stringify({ ok: true });
+}
+
+/* ---------- 管理頁用的函式，每一個都先確認是主人本人 ---------- */
+
+function isOwner_() {
+  var me = Session.getActiveUser().getEmail();
+  return !!me && me === Session.getEffectiveUser().getEmail();
+}
+
+function owner_() {
+  if (!isOwner_()) throw new Error('只有機器主人可以使用管理頁。');
+}
+
+function adminState() {
+  owner_();
+  var ms = function (d) { return d && d.getTime ? d.getTime() : 0; };
+  var orders = stamp_(rows_()).map(function (r) {
+    return { no: r['編號'], status: String(r['狀態']), at: ms(r['報名時間']), name: String(r['暱稱']), contact: String(r['聯絡方式']),
+      item: String(r['作品名稱']), mat: String(r['材料']), colors: String(r['顏色']).split(',').filter(String), g: Number(r['克數']) || 0,
+      hours: Number(r['時數']) || 0, estimate: Number(r['估價']) || 0, amount: r['實收'] === '' ? null : Number(r['實收']) || 0,
+      paid: r['已付款'] === true, file: String(r['檔案']), note: String(r['備註']), code: String(r['查詢碼']),
+      payBy: String(r['付款方式']), proof: String(r['付款核對資料']), payAt: ms(r['付款回報時間']), start: ms(r['開始時間']) };
+  });
+  var have = {};
+  book_().getSheetByName(S).getDataRange().getValues().slice(1).forEach(function (r) { have[r[0]] = r[1]; });
+  return JSON.stringify({ orders: orders, now: Date.now(), site: SITE, sheet: book_().getUrl(),
+    settings: DEFAULTS.map(function (d) {
+      return { key: d[0], value: have[d[0]] === undefined ? d[1] : have[d[0]], hint: d[2], num: typeof d[1] === 'number' };
+    }), mats: config_().mats });
+}
+
+/** 改一筆訂單。可改：status、start、amount、paid、move（-1 上移、1 下移）。 */
+function adminUpdate(json) {
+  owner_();
+  var q = JSON.parse(json), lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var all = rows_(), r = all.filter(function (x) { return Number(x['編號']) === Number(q.no); })[0];
+    if (!r) throw new Error('找不到 #' + q.no + '，可能已經從試算表刪掉了。');
+    var sh = book_().getSheetByName(Q), set = function (h, v) { sh.getRange(r._row, HEAD.indexOf(h) + 1).setValue(v); };
+    if ('status' in q) {
+      if (STATUS.indexOf(q.status) < 0) throw new Error('沒有這個狀態。');
+      set('狀態', q.status);
+      if (q.status === '列印中' && r['狀態'] !== '列印中') set('開始時間', new Date());
+      if (q.status === '排隊中') set('開始時間', '');
+    }
+    if ('start' in q) set('開始時間', Number(q.start) > 0 ? new Date(Number(q.start)) : '');
+    if ('amount' in q) {
+      var a = q.amount === null || q.amount === '' ? '' : Number(q.amount);
+      if (a !== '' && !(a >= 0 && a <= 1000000)) throw new Error('金額要填 0 以上的數字。');
+      set('實收', a);
+    }
+    if ('paid' in q) set('已付款', q.paid === true);
+    if (q.move === -1 || q.move === 1) {
+      var line = all.filter(function (x) { return x['狀態'] === '排隊中'; }), i = line.indexOf(r), o = line[i + q.move];
+      if (i >= 0 && o) sh.moveRows(sh.getRange(r._row + ':' + r._row), q.move < 0 ? o._row : o._row + 1);
+    }
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return adminState();
+}
+
+function adminSettings(json) {
+  owner_();
+  var q = JSON.parse(json), lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = book_().getSheetByName(S), keys = sh.getDataRange().getValues().map(function (r) { return r[0]; });
+    DEFAULTS.forEach(function (d) {
+      if (!q.settings || !(d[0] in q.settings)) return;
+      var v = q.settings[d[0]];
+      if (typeof d[1] === 'number') {
+        v = Number(v);
+        if (!isFinite(v) || v < 0) throw new Error('「' + d[0] + '」要填數字。');
+      } else {
+        v = t_(text_(v, 500));
+      }
+      var i = keys.indexOf(d[0]);
+      if (i < 0) { i = nextRow_(sh) - 1; sh.getRange(i + 1, 1, 1, 3).setValues([d]); }
+      sh.getRange(i + 1, 2).setValue(v);
+    });
+    if (Array.isArray(q.mats)) {
+      var m = q.mats.map(function (x) { return [t_(text_(x.type, 20).toUpperCase()), Number(x.price), x.on ? '是' : '否']; })
+        .filter(function (x) { return x[0]; }).slice(0, 40);
+      if (!m.length || m.some(function (x) { return !(x[1] >= 0); })) throw new Error('每種材料都要有名稱和價格。');
+      var ms = book_().getSheetByName(M), old = ms.getLastRow() - 1;
+      while (m.length < old) m.push(['', '', '']);
+      ms.getRange(2, 1, m.length, 3).setValues(m);
+    }
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return adminState();
 }
 
 /** 計價。index.html 裡有一份一樣的，改公式要兩邊一起改。 */
