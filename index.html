@@ -584,7 +584,7 @@ const keyOf=r=>JSON.stringify([r.no,r.status,r.amount,r.paid,r.reported,r.method
 const saved=()=>{try{return JSON.parse(localStorage.getItem('orders')||'[]')}catch(e){return[]}};
 function remember(no,code,item){if(!live)return;try{localStorage.setItem('orders',JSON.stringify([{no,code,item},...saved().filter(x=>x.no!==no)].slice(0,8)))}catch(e){}chips()}
 function chips(){$('forget').hidden=!saved().length;$('saved').replaceChildren(...saved().map(x=>{const b=document.createElement('button');b.className='line';b.textContent=`#${x.no} ${x.item}`;b.onclick=()=>open1(x.no,x.code);return b}))}
-function open1(no,code){$('qno').value=no;$('qcode').value=code;go(2);look({no,code})}
+function open1(no,code){scrollTo({top:0});$('qno').value=no;$('qcode').value=code;go(2);look({no,code})}
 function go(n){tab=n;for(const i of[1,2]){$('t'+i).setAttribute('aria-selected',i===n);$('p'+i).hidden=i!==n}scene()}
 $('t1').onclick=()=>go(1);$('t2').onclick=()=>go(2);
 const prog=r=>r.status==='可取件'||r.status==='已完成'?1:r.status==='列印中'&&r.hours?Math.min(.99,(r.elapsed+(Date.now()-r.got)/1000)/3600/r.hours):0;
