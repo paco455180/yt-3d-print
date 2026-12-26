@@ -3,7 +3,13 @@
 <title>3D 列印排隊</title>
 <meta name="claude:search" content="3D 列印排隊報名網站：丟進切片好的 .gcode.3mf 檔，自動估價，並用檔案裡的真實路徑在立體印表機裡逐層播放列印過程。可排隊、看自己那件的列印進度、付款回報或取消。深色攝影棚風格。3D print queue, print progress viewer, G-code preview, quote calculator.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;700&family=Archivo+Black&display=swap">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:title" content="3D 列印排隊｜YT Vibe Studio">
+<meta property="og:description" content="放上切片檔，馬上估價、看列印動畫、加入排隊。">
+<meta property="og:image" content="https://paco455180.github.io/yt-3d-print/og.png">
+<meta property="og:url" content="https://paco455180.github.io/yt-3d-print/">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;700&family=Archivo+Black&family=Work+Sans:wght@600&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#111113;--pan:#1b1b1e;--up:#26262a;--ink:#f5f3ef;--mut:#aaa7a1;--line:#3a3a3f;--fil:#ff7a45}
 *{box-sizing:border-box;min-width:0}
@@ -24,9 +30,11 @@ button.line{background:none;color:var(--ink);border:1px solid #77747a}button:dis
 .top{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(360px,1fr);align-items:start}
 .stage{position:sticky;top:0;height:min(100vh,940px);min-height:600px;background:radial-gradient(90% 70% at 50% 42%,#3b3b41,#1d1d20 62%,var(--bg));overflow:hidden}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
-.stage::after{content:'';position:absolute;inset:0 0 auto;height:210px;background:linear-gradient(#111113e6,#111113a6 50%,#1111130d 92%,#11111300);pointer-events:none}.stage header{z-index:1;position:absolute;left:max(5vw,16px);right:20px;top:clamp(20px,3.4vw,44px);pointer-events:none}.stage header p{margin-top:8px;color:#d0cdc7}
+.stage::after{content:'';position:absolute;inset:0 0 auto;height:270px;background:linear-gradient(#111113e6,#111113a6 50%,#1111130d 92%,#11111300);pointer-events:none}.stage header{z-index:1;position:absolute;left:max(5vw,16px);right:20px;top:clamp(20px,3.4vw,44px);pointer-events:none}.stage header p{margin-top:8px;color:#d0cdc7}
 .hud{z-index:1;position:absolute;left:max(5vw,16px);right:clamp(16px,3vw,40px);bottom:clamp(18px,3vw,36px);background:#111113d9;border-radius:18px;padding:16px 20px}
 .hud .r{display:flex;justify-content:space-between;align-items:baseline;gap:14px}.hud .r b{overflow-wrap:anywhere}#pct{font-size:36px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.brand{display:flex;align-items:center;gap:14px}.brand img{display:block;flex:none;width:72px;height:auto}.brand p{margin:0;font-size:14px;line-height:1.35;color:#b9b3a8}.brand b{display:block;font:600 19px/1.25 "Work Sans","Noto Sans TC",sans-serif;color:#f1ebdd}
+.stage .brand{margin-bottom:clamp(14px,2vw,22px)}footer{background:var(--bg)}footer .in{padding:30px 0}
 .bar{height:8px;border-radius:4px;background:#48484e;margin:12px 0 10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--fil);border-radius:4px}
 #seek{appearance:none;-webkit-appearance:none;width:100%;height:28px;margin:3px 0;padding:0;display:block;background:linear-gradient(var(--fil),var(--fil)) 0 50%/var(--v,0%) 8px no-repeat,linear-gradient(#48484e,#48484e) 0 50%/100% 8px no-repeat;cursor:pointer}#seek::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--ink)}#seek::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--ink)}#seek::-moz-range-track{background:none}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ctl button{min-height:44px;padding:6px 16px;font-size:14px}
@@ -51,7 +59,7 @@ button.line{background:none;color:var(--ink);border:1px solid #77747a}button:dis
 <main class="top">
 <section class="stage" id="stage" aria-label="列印動畫">
  <canvas id="cv" role="img" aria-label="立體印表機正在逐層列印，左右拖曳可以轉動"></canvas>
- <header><h1 id="title">3D 列印排隊</h1><p id="status">讀取排隊名單中…</p></header>
+ <header><div class="brand"><img src="logo.svg" alt="" width="72" height="48"><p>伴日 製作團隊<b>YT Vibe Studio</b></p></div><h1 id="title">3D 列印排隊</h1><p id="status">讀取排隊名單中…</p></header>
  <div class="hud"><div class="r"><b id="hname">LOGO</b><span id="pct">0%</span></div>
   <div class="bar" id="bar" role="progressbar" aria-label="列印進度" aria-valuemin="0" aria-valuemax="100" hidden><i id="fill"></i></div>
   <input type="range" id="seek" min="0" max="1000" value="0" aria-label="拖曳看不同階段">
@@ -110,6 +118,7 @@ button.line{background:none;color:var(--ink);border:1px solid #77747a}button:dis
 <li><h3>匯出切片檔</h3>選「檔案 → 匯出 → 匯出單盤切片檔案」，得到 .gcode.3mf。STL 和一般專案檔不收。</li>
 </ol></div></section>
 <section class="band q"><div class="in"><h2>價格怎麼算</h2><dl id="rates"></dl></div></section>
+<footer class="band" style="padding-block:0"><div class="in"><div class="brand"><img src="logo.svg" alt="" width="72" height="48"><p>伴日 製作團隊<b>YT Vibe Studio</b></p></div></div></footer>
 
 <script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>

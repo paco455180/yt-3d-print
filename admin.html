@@ -3,7 +3,7 @@
 <title>列印管理</title>
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;700&family=Work+Sans:wght@600&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#111113;--pan:#1b1b1e;--up:#28282c;--ink:#f5f3ef;--mut:#aaa7a1;--line:#3a3a3f;--go:#7cc9c0;--hey:#ffb35c}
 *{box-sizing:border-box;min-width:0}
@@ -19,6 +19,8 @@ input[type=text],input[type=number]{width:100%;min-height:46px;padding:9px 12px;
 </style></head><body>
 <style>
 header{padding:26px 0 18px}header .in{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:14px}.brand img{display:block;flex:none;width:72px;height:auto}.brand p{margin:0;font-size:14px;line-height:1.35;color:#b9b3a8}.brand b{display:block;font:600 19px/1.25 "Work Sans","Noto Sans TC",sans-serif;color:#f1ebdd}
+header .brand{margin-bottom:14px}
 nav{display:flex;background:var(--pan);border-radius:25px;padding:4px}nav button{border:0;min-height:44px;color:var(--mut)}nav button[aria-selected=true]{background:var(--ink);color:#111113}
 .now{background:var(--pan);border-block:1px solid var(--line);padding:22px 0}.now .r{display:flex;justify-content:space-between;gap:16px;align-items:end}
 .pct{font-size:48px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}.bar{height:8px;border-radius:4px;background:#48484e;margin:14px 0 10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--go)}
@@ -37,7 +39,7 @@ nav{display:flex;background:var(--pan);border-radius:25px;padding:4px}nav button
 .hey{color:var(--hey);font-weight:700}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:14px;align-items:center;background:var(--ink);color:#111113;border-radius:26px;padding:8px 10px 8px 20px;max-width:calc(100vw - 24px);z-index:5}#toast button{min-height:44px;border-color:#111113}#toast span{padding:6px 10px 6px 0}
 </style>
-<header><div class="in"><div><h1>列印管理</h1><p class="mut" id="sub">讀取中…</p></div>
+<header><div class="in"><div><div class="brand"><img src="https://paco455180.github.io/yt-3d-print/logo.svg" alt="" width="72" height="48"><p>伴日 製作團隊<b>YT Vibe Studio</b></p></div><h1>列印管理</h1><p class="mut" id="sub">讀取中…</p></div>
 <nav role="tablist"><button role="tab" id="tA" aria-selected="true">訂單</button><button role="tab" id="tB" aria-selected="false">設定</button></nav></div></header>
 <main id="A">
 <section class="now"><div class="in two"><div class="view" id="view"><canvas id="cv" role="img" aria-label="正在列印的立體畫面，左右拖曳可以轉動"></canvas><div class="cap"><b id="cn">讀取中…</b><span id="cl"></span></div><div class="vb"><button id="fast" hidden>快轉看全程</button><button id="zoom">看整台機器</button><button id="back" hidden>回到正在印的</button></div></div><div id="now"><p class="mut">讀取中…</p></div></div></section>
