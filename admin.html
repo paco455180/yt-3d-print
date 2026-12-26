@@ -21,6 +21,7 @@ input[type=text],input[type=number],input[type=email]{width:100%;min-height:46px
 header{padding:26px 0 18px}header .in{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:14px}.brand img{display:block;flex:none;width:72px;height:auto}.brand p{margin:0;font-size:14px;line-height:1.35;color:#b9b3a8}.brand b{display:block;font:600 19px/1.25 "Work Sans","Noto Sans TC",sans-serif;color:#f1ebdd}
 header .brand{margin-bottom:14px}
+.hr{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.hr .btn{border-color:var(--line);min-height:52px;border-radius:26px}
 nav{display:flex;background:var(--pan);border-radius:25px;padding:4px}nav button{border:0;min-height:44px;color:var(--mut)}nav button[aria-selected=true]{background:var(--ink);color:#111113}
 .now{background:var(--pan);border-block:1px solid var(--line);padding:22px 0}.now .r{display:flex;justify-content:space-between;gap:16px;align-items:end}
 .pct{font-size:48px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}.bar{height:8px;border-radius:4px;background:#48484e;margin:14px 0 10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--go)}
@@ -41,13 +42,13 @@ nav{display:flex;background:var(--pan);border-radius:25px;padding:4px}nav button
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:14px;align-items:center;background:var(--ink);color:#111113;border-radius:26px;padding:8px 10px 8px 20px;max-width:calc(100vw - 24px);z-index:5}#toast button{min-height:44px;border-color:#111113}#toast span{padding:6px 10px 6px 0}
 </style>
 <header><div class="in"><div><div class="brand"><img src="https://paco455180.github.io/yt-3d-print/logo.svg" alt="" width="72" height="48"><p><b>YT Vibe Studio</b></p></div><h1>列印管理</h1><p class="mut" id="sub">讀取中…</p></div>
-<nav role="tablist"><button role="tab" id="tA" aria-selected="true">訂單</button><button role="tab" id="tB" aria-selected="false">設定</button></nav></div></header>
+<div class="hr"><nav role="tablist"><button role="tab" id="tA" aria-selected="true">訂單</button><button role="tab" id="tB" aria-selected="false">設定</button></nav><a class="btn" href="./">回網站</a></div></div></header>
 <main id="L" hidden><div class="in"><form id="lf" novalidate>
 <h2>登入管理頁</h2>
 <label for="mail">管理員信箱<input type="email" id="mail" name="email" autocomplete="username" inputmode="email" maxlength="120"></label>
 <div id="cbox" hidden><label for="code">信裡的 6 位數驗證碼<input type="text" id="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label></div>
 <p id="lm" class="mut" role="status">我們會寄一組驗證碼到這個信箱，登入後這台裝置 30 天內不用再輸入。</p>
-<div class="act"><button class="main" id="lb">寄驗證碼</button><button type="button" id="again" hidden>重新寄</button><a class="btn" href="./">回網站</a></div>
+<div class="act"><button class="main" id="lb">寄驗證碼</button><button type="button" id="again" hidden>重新寄</button></div>
 </form></div></main>
 <main id="A">
 <section class="now"><div class="in two"><div class="view" id="view"><canvas id="cv" role="img" aria-label="正在列印的立體畫面，左右拖曳可以轉動"></canvas><div class="cap"><b id="cn">讀取中…</b><span id="cl"></span></div><div class="vb"><button id="fast" hidden>快轉看全程</button><button id="zoom">看整台機器</button><button id="back" hidden>回到正在印的</button></div></div><div id="now"><p class="mut">讀取中…</p></div></div></section>
@@ -120,7 +121,7 @@ function draw(){
   const m=new Date(),inc=O.filter(o=>o.paid&&o.at&&new Date(o.at).getMonth()===m.getMonth()&&new Date(o.at).getFullYear()===m.getFullYear()).reduce((a,o)=>a+(o.amount??o.estimate),0);
   $('sub').textContent=`${line.length} 件在排，還要印約 ${dur([...line,...P].reduce((a,o)=>a+o.hours*(o.status==='列印中'?1-pct(o):1),0))}。本月報名的訂單已收 ${nt(inc)}`;
   $('now').innerHTML=(P.length?P.map(o=>`<div class="r"><div><p class="mut">正在印</p><h2>#${esc(o.no)} ${esc(o.item)}</h2></div><span class="pct" data-p="${esc(o.no)}"></span></div><div class="bar"><i data-b="${esc(o.no)}"></i></div><p class="mut" data-l="${esc(o.no)}"></p><div class="act">${btn(o,'ready','印好了','go')}</div>`).join('<br>'):`<div class="r"><div><p class="mut">機器現在是空的</p><h2>${line[0]?`下一個：#${esc(line[0].no)} ${esc(line[0].item)}`:'沒有人在排'}</h2></div></div>${line[0]?`<div class="act">${btn(line[0],'start','開始印','go')}</div>`:''}`)
-    +`<div class="act"><button id="open">${open?'暫停收單':'重新開放收單'}</button><a class="btn" href="${esc(D.site)}">回網站</a><a class="btn" href="${esc(D.sheet)}" target="_blank" rel="noopener">打開試算表</a></div>${open?'':'<p class="hey" style="margin-top:10px">目前暫停收單</p>'}`;
+    +`<div class="act"><button id="open">${open?'暫停收單':'重新開放收單'}</button><a class="btn" href="${esc(D.sheet)}" target="_blank" rel="noopener">打開試算表</a></div>${open?'':'<p class="hey" style="margin-top:10px">目前暫停收單</p>'}`;
   $('open').onclick=()=>save('adminSettings',{settings:{'開放報名':open?'否':'是'}},open?'已暫停收單':'已開放收單');
   $('filt').innerHTML=Object.entries(F).map(([k,[t,f]])=>`<button data-f="${k}" aria-pressed="${k===filter}">${t}<b>${O.filter(f).length}</b></button>`).join('');
   const w=$('find').value.trim().toLowerCase(),rank={'列印中':0,'可取件':1,'排隊中':2};
