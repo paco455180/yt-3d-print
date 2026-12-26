@@ -470,7 +470,7 @@ async function load(){
   $('title').textContent=C.title;$('noz').textContent=C.nozzles.join('、');
   const wait=queue;
   $('status').textContent=wait.length?`${wait.length} 件在排`:'現在沒人排，送出就輪到你';
-  drawList();drawRates();
+  drawList();drawRates();if(early){const f=early;early=null;setTimeout(()=>take(f))}
   const keep=$('mType').value;$('mType').innerHTML=C.mats.map(m=>`<option>${esc(m.type)}</option>`).join('');if(keep)$('mType').value=keep;
   const full=!C.open||wait.length>=C.maxQueue;$('send').disabled=full||busy;$('send').textContent=full?'目前暫停收單':'送出，加入排隊';
   draw();
@@ -522,9 +522,9 @@ function show(name){
   $('fmeta').innerHTML=job.parts.map(p=>`<span class="sw" style="background:${hex(p.color)}"></span>${esc(p.type)} ${n1(p.g)} g`).join('　')+`<br>${dur(job.hours)}${job.plates>1?`，共 ${job.plates} 盤`:''}${job.known?'':'<br>檔案沒寫機型，請確認是用 X2D 切的'}`;
   $('manual').hidden=true;draw();
 }
-let turn=0;
+let turn=0,early=null;
 async function take(f){
-  if(!f||!C)return;const me=++turn;fail('');job=file=null;$('got').hidden=true;$('manual').hidden=false;$('linkbox').hidden=true;draw();
+  if(!f)return;if(!C){early=f;fail('正在連線後台，連上就會自動讀你的檔案…');return}const me=++turn;fail('');job=file=null;$('got').hidden=true;$('manual').hidden=false;$('linkbox').hidden=true;draw();
   let j;try{j=await parse(f)}catch(e){if(me===turn){fail(e.message);scene()}return}
   if(me!==turn)return;job=j;file=f;$('linkbox').hidden=f.size<=MAX;$('item').value=f.name.replace(/(\.gcode)?\.3mf$/i,'').slice(0,40);show(f.name);
   const say=t=>{if(me===turn)$('fpath').textContent=t};
@@ -649,7 +649,8 @@ chips();
 if(!live){$('try').hidden=false;$('qno').value='11';$('qcode').value='DEMO11'}
 $('demo').hidden=live;
 scene();
-load().then(()=>{api('getLogo').catch(()=>'').then(s=>logo(s)).catch(()=>logo(''));if(live&&C&&saved().length){const x=saved()[0];open1(x.no,x.code)}});
+logo('');
+load().then(()=>{api('getLogo').catch(()=>'').then(s=>s||C?.logoText?logo(s):0).catch(()=>{});if(live&&C&&saved().length){const x=saved()[0];open1(x.no,x.code)}});
 if(live)setInterval(()=>{if(document.hidden||busy)return;load();if(tab===2&&order&&!$('pf')?.contains(document.activeElement))look(order.q,true)},60000);
 }
 </script></body></html>
