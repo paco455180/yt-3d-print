@@ -84,6 +84,7 @@ async function post(fn,arg,tries=1){
   }
 }
 const run=async(fn,arg)=>{try{return await post('adminCall',{token,fn,arg},/State|Path|File/.test(fn)?4:1)}catch(e){if(/^請重新登入/.test(e.message)){keep('');gate()}throw e}};
+const day=t=>{const d=new Date(t+288e5),h=d.getUTCHours();return`${d.getUTCMonth()+1} 月 ${d.getUTCDate()} 日（${'日一二三四五六'[d.getUTCDay()]}）${h<6?'凌晨':h<12?'上午':h<18?'下午':'晚上'}`};
 let D=null,skew=0,filter='todo',busy=false,dirty=false,mats=[];
 const F={todo:['要處理',o=>o.status==='排隊中'||o.status==='列印中'||o.status==='可取件'],wait:['排隊中',o=>o.status==='排隊中'],pay:['待收款',o=>needPay(o)],ready:['可取件',o=>o.status==='可取件'],all:['全部',()=>true]};
 const dead=o=>o.status==='退件'||o.status==='已取消',needPay=o=>!dead(o)&&!o.paid&&o.amount!==null&&o.amount>0;
@@ -102,14 +103,14 @@ function notice(o){
   if(o.status==='可取件')return`你的 3D 列印「${o.item}」印好了，可以來拿。${needPay(o)?`還沒付款，金額 ${nt(o.amount)}，付款方式在這裡：`:'詳情：'}\n${look}`;
   if(needPay(o))return`你的 3D 列印「${o.item}」金額確認了，是 ${nt(o.amount)}。付款方式在這裡，點「我的列印」查詢：\n${look}`;
   if(o.status==='列印中')return`你的 3D 列印「${o.item}」開始印了，大約 ${when(o.start+o.hours*36e5)} 印好。進度可以看這裡：\n${look}`;
-  return`你的 3D 列印「${o.item}」已經收到，正在排隊。進度可以看這裡：\n${look}`;
+  return`你的 3D 列印「${o.item}」已經收到，正在排隊${o.eta?`，預計 ${day(o.eta)}印好（推算的，前面有變動會跟著改）`:''}。進度可以看這裡：\n${look}`;
 }
 const btn=(o,a,t,c='')=>`<button data-no="${esc(o.no)}" data-a="${a}" class="${c}">${t}</button>`;
 function card(o,i,line){
   const s=o.status,L=line.indexOf(o),https=/^https:\/\//.test(o.file);
   const step=s==='排隊中'?btn(o,'start','開始印','go'):s==='可取件'?btn(o,'done','已取走','go'):s==='列印中'?btn(o,'ready','印好了','go'):btn(o,'queue','放回排隊');
   return`<li><div class="top"><div><h2>#${esc(o.no)} ${esc(o.item)}</h2><p class="mut">${esc(o.name)}，${when(o.at)} 報名</p></div><span class="st ${s==='列印中'?'p':s==='可取件'?'w':''}">${esc(s)}${L>=0?` 第 ${L+1} 個`:''}</span></div>
-  <div class="facts"><div><span>聯絡方式</span>${esc(o.contact)}</div><div><span>材料</span>${o.colors.map(c=>`<i class="sw" style="background:${hex(c)}"></i>`).join('')}${esc(o.mat)}，${esc(o.g)} g</div><div><span>列印時間</span>${dur(o.hours)}</div>${o.note?`<div><span>備註</span>${esc(o.note)}</div>`:''}</div>
+  <div class="facts"><div><span>聯絡方式</span>${esc(o.contact)}</div><div><span>材料</span>${o.colors.map(c=>`<i class="sw" style="background:${hex(c)}"></i>`).join('')}${esc(o.mat)}，${esc(o.g)} g</div><div><span>列印時間</span>${dur(o.hours)}</div>${s==='排隊中'&&o.eta?`<div><span>預計印好</span>${day(o.eta)}</div>`:''}${o.note?`<div><span>備註</span>${esc(o.note)}</div>`:''}</div>
   <div class="money"><label>實收金額<input type="number" min="0" inputmode="numeric" id="amt${esc(o.no)}" value="${esc(o.amount??o.estimate)}"></label>${o.amount===null?btn(o,'amount','確認金額','main'):btn(o,'amount','更新金額')}${btn(o,'paid',o.paid?'改成未付款':'已收到款',needPay(o)&&o.payAt?'go':'')}
   <p>${o.paid?'已付款':o.amount===null?`估價 ${nt(o.estimate)}，確認後對方才能付款`:o.payAt?`<span class="hey">對方說付了：${esc(o.payBy)}「${esc(o.proof)}」，${when(o.payAt)}</span>`:'還沒付款'}${o.paid&&o.payAt?`，${esc(o.payBy)}「${esc(o.proof)}」`:''}</p></div>
   <div class="act">${step}${/^https:\/\/drive\.google\.com\//.test(o.file)?btn(o,'file','下載檔案'):https?`<a class="btn" href="${esc(o.file)}" target="_blank" rel="noopener">打開對方的連結</a>`:''}${btn(o,'view','看動畫')}${btn(o,'copy','複製通知文字')}${s==='排隊中'?(L>0?btn(o,'up','上移'):'')+(L<line.length-1?btn(o,'down','下移'):''):''}${s==='列印中'?btn(o,'again','重新計時')+btn(o,'queue','放回排隊'):''}${dead(o)||s==='已完成'?'':btn(o,'reject','退件')}</div></li>`;
@@ -171,7 +172,7 @@ if(ST){let n=0;ST.onTick(t=>{if(n++%6||$('cv').style.opacity!=='1')return;$('cl'
   PrintPath.fromMark().then(d=>{mark=d;scene()});
   $('fast').onclick=()=>{fast=!fast;scene()};$('back').onclick=()=>{look=null;fast=false;scene()};$('zoom').onclick=()=>{ST.set({near:!ST.near});$('zoom').textContent=ST.near?'看整台機器':'看近一點'}}
 // 設定
-const G=[['收費',['列印費每小時','失敗損耗（%）','每件手續費','最低收費','進位到']],['收款',['街口帳號或說明','街口收款碼圖片','銀行轉帳帳號','取件與付款說明']],['收單',['最多排隊件數','可用噴嘴','最多顏色數']],['網站外觀',['網站名稱','主畫面文字','主畫面 LOGO 圖片']]];
+const G=[['收費',['列印費每小時','失敗損耗（%）','每件手續費','最低收費','進位到']],['收款',['街口帳號或說明','街口收款碼圖片','銀行轉帳帳號','取件與付款說明']],['完成日期推算',['最早換件時間（點）','最晚換件時間（點）','每件間隔（分鐘）']],['收單',['最多排隊件數','可用噴嘴','最多顏色數']],['網站外觀',['網站名稱','主畫面文字','主畫面 LOGO 圖片']]];
 const matRow=(m,i)=>`<div class="m"><input type="text" data-m="${i}" data-k="type" maxlength="20" aria-label="材料名稱" value="${esc(m.type)}"><input type="number" min="0" data-m="${i}" data-k="price" aria-label="每公斤價格" value="${esc(m.price)}"><label class="tick"><input type="checkbox" data-m="${i}" data-k="on"${m.on?' checked':''}>提供</label><button type="button" data-del="${i}">刪除</button></div>`;
 function drawSet(){
   mats=D.mats.map(m=>({...m}));const by=Object.fromEntries(D.settings.map(s=>[s.key,s]));

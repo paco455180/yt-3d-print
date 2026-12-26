@@ -129,6 +129,7 @@ button.line{background:none;color:var(--ink);border:1px solid #77747a}button:dis
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),hex=c=>/^#[0-9a-f]{6}/i.test(c)?c.slice(0,7):'#b9b0aa';
 const n1=x=>(Math.round(x*10)/10).toLocaleString('zh-TW'),dur=h=>{const m=Math.round(h*60);return m<60?m+' 分鐘':Math.floor(m/60)+' 小時'+(m%60?' '+m%60+' 分':'')};
+const day=t=>{const d=new Date(t+288e5),h=d.getUTCHours();return`${d.getUTCMonth()+1} 月 ${d.getUTCDate()} 日（${'日一二三四五六'[d.getUTCDay()]}）${h<6?'凌晨':h<12?'上午':h<18?'下午':'晚上'}`};
 const MAX=20*1048576,T0=Date.now();
 const API=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(window.API_URL||'')?window.API_URL:'',live=!!API;
 const lit=c=>{c=hex(c);const v=parseInt(c.slice(1),16),l=(v>>16)*.3+(v>>8&255)*.59+(v&255)*.11;return l<70?'#a9a6b0':c};
@@ -147,9 +148,9 @@ const demo={
   queue:[{no:11,name:'阿凱',item:'扭轉花瓶',status:'列印中',hours:1,mat:'PLA',color:'#e8643c',pct:.43},{no:12,name:'小雯',item:'多肉花盆三個',status:'排隊中',hours:7.5,mat:'PETG',color:'#f4b400'},{no:13,name:'Jason',item:'相機轉接座',status:'排隊中',hours:1.3,mat:'PETG',color:'#2b2b2b'},{no:14,name:'阿凱',item:'桌遊收納盒',status:'排隊中',hours:11,mat:'PLA',color:'#e2483d'},{no:10,name:'佩佩',item:'餅乾模具',status:'可取件',hours:.9,mat:'PLA',color:'#ffffff'}]},
   getState(){return{config:this.s.config,queue:this.s.queue.filter(q=>q.status!=='可取件').map(q=>({no:q.no,status:q.status,pct:q.pct||0}))}},
   getLogo(){return''},
-  addOrder(o){const no=Math.max(...this.s.queue.map(q=>q.no))+1,price=quote(C,o.parts,o.hours).total,code='DEMO'+no;this.s.queue.push({no,name:o.name,item:o.item,status:'排隊中',hours:o.hours,mat:o.parts[0].type,color:o.parts[0].color});mine[no]={code,price,path:o.path,full:o.full};return{no,code,price}},
+  addOrder(o){const no=Math.max(...this.s.queue.map(q=>q.no))+1,price=quote(C,o.parts,o.hours).total,code='DEMO'+no;this.s.queue.push({no,name:o.name,item:o.item,status:'排隊中',hours:o.hours,mat:o.parts[0].type,color:o.parts[0].color});mine[no]={code,price,path:o.path,full:o.full};return{no,code,price,eta:Date.now()+2*864e5}},
   hit(q){const r=this.s.queue.find(x=>x.no===+q.no);if(!r||mine[r.no]?.code!==String(q.code).trim().toUpperCase())throw Error('找不到這筆，請確認編號和查詢碼。');return r},
-  findOrder(q){const r=this.hit(q),m=mine[r.no];return{no:r.no,item:r.item,status:r.status,estimate:m.price,amount:m.amount||0,paid:!!m.paid,reported:!!m.rep,color:r.color,hours:r.hours,elapsed:r.status==='列印中'?r.hours*3600*.43+(Date.now()-T0)/1000:0,hasPath:true,ahead:r.status==='排隊中'?this.s.queue.slice(0,this.s.queue.indexOf(r)).reduce((a,x)=>a+(x.status==='可取件'?0:x.hours*(1-(x.pct||0))),0):0,methods:m.amount?[{id:'jko',name:'街口',text:'範例：街口帳號 000000000（機器主人）',img:''},{id:'bank',name:'銀行轉帳',text:'範例：000 示範銀行 0000-0000-000000（機器主人）',img:''}]:[]}},
+  findOrder(q){const r=this.hit(q),m=mine[r.no];return{no:r.no,item:r.item,status:r.status,estimate:m.price,amount:m.amount||0,paid:!!m.paid,reported:!!m.rep,color:r.color,eta:Date.now()+1.5*864e5,hours:r.hours,elapsed:r.status==='列印中'?r.hours*3600*.43+(Date.now()-T0)/1000:0,hasPath:true,ahead:r.status==='排隊中'?this.s.queue.slice(0,this.s.queue.indexOf(r)).reduce((a,x)=>a+(x.status==='可取件'?0:x.hours*(1-(x.pct||0))),0):0,methods:m.amount?[{id:'jko',name:'街口',text:'範例：街口帳號 000000000（機器主人）',img:''},{id:'bank',name:'銀行轉帳',text:'範例：000 示範銀行 0000-0000-000000（機器主人）',img:''}]:[]}},
   async getPath(q){const r=this.hit(q),m=mine[r.no];if(!m.path){const d=await PrintPath.sample(r.color);m.path=await PrintPath.pack(d);m.full=d.local.join('\n')}return m.path},
   async getLayers(q){await this.getPath(q);return(mine[q.no].full||'').split('\n')[q.i]||''},
   reportPay(q){const r=this.hit(q);if(q.method==='bank'&&!/^\d{5}$/.test(q.proof))throw Error('請填轉出帳號的末五碼，共 5 個數字。');if(!q.proof)throw Error('請填你的街口名稱，方便對帳。');mine[r.no].rep=1;return{ok:true}},
@@ -254,7 +255,7 @@ $('form').onsubmit=async e=>{
     await job.ready;if(job.path)o.path=await PrintPath.pack(job.path);if(o.path&&o.path.length>=3e6)delete o.path;if(o.path){o.full=job.path.local.join('\n');if(o.full.length>=12e6)delete o.full}
     if(live&&file&&!big)o.data=await b64(file);
     const r=await api('addOrder',o);
-    $('done').innerHTML=`<h2 style="margin-top:28px">排進去了，你是 #${esc(r.no)}</h2><p style="font-size:20px;margin:10px 0">查詢碼 <b>${esc(r.code)}</b>，估價 <b>NT$ ${esc(r.price)}</b></p><p>${esc(C.pickup)}</p><p class="mut">查詢進度、付款都要用編號和查詢碼，先截圖或複製起來。</p><div class="act"><button id="see">看我的列印</button><button class="line" id="copy">複製</button><button class="line" id="again">再排一件</button></div>`;remember(r.no,r.code,o.item);$('see').onclick=()=>open1(r.no,r.code);
+    $('done').innerHTML=`<h2 style="margin-top:28px">排進去了，你是 #${esc(r.no)}</h2><p style="font-size:20px;margin:10px 0">查詢碼 <b>${esc(r.code)}</b>，估價 <b>NT$ ${esc(r.price)}</b></p>${r.eta?`<p>預計 <b>${day(r.eta)}</b>印好，實際以通知為準。</p>`:''}<p>${esc(C.pickup)}</p><p class="mut">查詢進度、付款都要用編號和查詢碼，先截圖或複製起來。</p><div class="act"><button id="see">看我的列印</button><button class="line" id="copy">複製</button><button class="line" id="again">再排一件</button></div>`;remember(r.no,r.code,o.item);$('see').onclick=()=>open1(r.no,r.code);
     $('copy').onclick=ev=>navigator.clipboard.writeText(`3D 列印 #${r.no}，查詢碼 ${r.code}，估價 NT$${r.price}`).then(()=>ev.target.textContent='已複製',()=>ev.target.textContent='請手動複製');
     $('again').onclick=()=>{$('done').hidden=true;$('form').hidden=false};
     $('form').hidden=true;$('done').hidden=false;$('done').focus();
@@ -268,7 +269,7 @@ async function look(q,quiet){
     const r=await api('findOrder',q),dead=r.status==='已取消'||r.status==='退件';if(order&&order.no===r.no)r.path=order.path;r.got=Date.now();r.q=q;const same=quiet&&order&&order.key===keyOf(r);r.key=keyOf(r);order=r;remember(r.no,q.code,r.item);if(!r.path&&r.hasPath)api('getPath',{no:q.no,code:q.code}).then(s=>s?PrintPath.unpack(s):null).then(d=>{if(order===r||order?.no===r.no){order.path=d;scene()}}).catch(()=>{});scene();if(same)return;
     const money=dead?'':r.paid?`已付款 NT$ ${esc(r.amount||r.estimate)}，謝謝。`:!r.amount?`估價 NT$ ${esc(r.estimate)}。金額還沒確認，先不要付款，確認後這裡會出現付款方式。`:r.reported?`NT$ ${esc(r.amount)}，已收到你的付款回報，等機器主人核對。`:'';
     const pay=!dead&&!r.paid&&r.amount&&!r.reported;
-    f.innerHTML=`<p class="big">#${esc(r.no)} ${esc(r.item)}<br>${esc(headline(r))}</p><p>${money}</p>`+
+    f.innerHTML=`<p class="big">#${esc(r.no)} ${esc(r.item)}<br>${esc(headline(r))}</p>${r.status==='排隊中'&&r.eta?`<p>預計 <b>${day(r.eta)}</b>印好</p><p class="mut" style="margin-bottom:10px">這是推算的時間，前面有人取消、加印或重印都會變，以通知為準。</p>`:''}<p>${money}</p>`+
       (pay?`<div class="pay">應付金額<br><b>NT$ ${esc(r.amount)}</b>`+(r.methods.length?`<form id="pf" novalidate><fieldset><legend class="mut">付款方式</legend>${r.methods.map((m,i)=>`<label class="chk"><input type="radio" name="pm" value="${esc(m.id)}"${i?'':' checked'}>${esc(m.name)}</label>`).join('')}</fieldset><div id="to"></div><label for="proof"><span id="pl"></span><input type="text" id="proof" maxlength="30" autocomplete="off"></label><p id="perr" class="err" role="alert" hidden></p><div class="act"><button id="pb">我付好了</button></div></form>`:'<p>付款方式請直接問機器主人。</p>')+'</div>':'')+
       (r.status==='排隊中'&&!r.paid&&!r.reported?'<div class="act"><button class="line" id="cx">取消這件</button></div>':'');
     if($('pf')){
@@ -287,7 +288,7 @@ $('lookup').onsubmit=e=>{e.preventDefault();fast=false;look({no:$('qno').value.r
 
 // 我的列印：記在這台裝置，下次打開不用重打
 let tab=1,order=null;
-const keyOf=r=>JSON.stringify([r.no,r.status,r.amount,r.paid,r.reported,r.methods.length]);
+const keyOf=r=>JSON.stringify([r.eta?day(r.eta):'',r.no,r.status,r.amount,r.paid,r.reported,r.methods.length]);
 const saved=()=>{try{return JSON.parse(localStorage.getItem('orders')||'[]')}catch(e){return[]}};
 function remember(no,code,item){if(!live)return;try{localStorage.setItem('orders',JSON.stringify([{no,code,item},...saved().filter(x=>x.no!==no)].slice(0,8)))}catch(e){}chips()}
 function chips(){$('forget').hidden=!saved().length;$('saved').replaceChildren(...saved().map(x=>{const b=document.createElement('button');b.className='line';b.textContent=`#${x.no} ${x.item}`;b.onclick=()=>open1(x.no,x.code);return b}))}

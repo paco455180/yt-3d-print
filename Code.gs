@@ -39,6 +39,9 @@ var DEFAULTS = [
   ['開放報名', '是', '填「否」就暫停收單，排隊名單照樣看得到'],
   ['最多排隊件數', 30, '還沒印完的件數到這個數字就自動停收'],
   ['取件與付款說明', '機器主人核對金額後，用編號和查詢碼回來付款。印好會用你留的聯絡方式通知。', '報名成功後會顯示'],
+  ['最早換件時間（點）', 9, '幾點開始有人能換下一件，24 小時制。用來推算完成日期'],
+  ['最晚換件時間（點）', 22, '超過這個時間印完，就等隔天早上再換下一件'],
+  ['每件間隔（分鐘）', 30, '取件、清平台、換料的時間'],
   ['可用噴嘴', '0.4', '有裝多種就用逗號隔開，例如 0.4,0.2'],
   ['最多顏色數', 4, '一盤最多用幾種線材。一台 AMS 是 4 格'],
   ['列印費每小時', 7.9, '照列印時間收'],
@@ -219,7 +222,7 @@ function addOrder(json) {
     var sh = book_().getSheetByName(Q);
     sh.getRange(nextRow_(sh), 1, 1, row.length).setValues([row]);
     SpreadsheetApp.flush();
-    var result = JSON.stringify({ no: no, code: code, price: price });
+    var result = JSON.stringify({ no: no, code: code, price: price, eta: eta_(rows_())[no] || 0 });
     if (rid) cache.put(rid, result, 21600);
   } finally {
     lock.releaseLock();
@@ -242,6 +245,7 @@ function findOrder(json) {
   o.color = String(r['顏色']).split(',')[0];
   o.hours = Number(r['時數']) || 0;
   o.elapsed = elapsed_(r);
+  o.eta = eta_(all)[r['編號']] || 0;
   o.hasPath = r['動畫檔'] !== '';
   o.ahead = all.filter(function (x) { return (x['狀態'] === '列印中' || x['狀態'] === '排隊中') && x._row < r._row; })
     .reduce(function (a, x) { return a + (Number(x['時數']) || 0) * (1 - pct_(x)); }, 0);
@@ -400,12 +404,13 @@ function owner_() {
 function adminState() {
   owner_();
   var ms = function (d) { return d && d.getTime ? d.getTime() : 0; };
-  var orders = stamp_(rows_()).map(function (r) {
+  var all = stamp_(rows_()), eta = eta_(all);
+  var orders = all.map(function (r) {
     return { no: r['編號'], status: String(r['狀態']), at: ms(r['報名時間']), name: String(r['暱稱']), contact: String(r['聯絡方式']),
       item: String(r['作品名稱']), mat: String(r['材料']), colors: String(r['顏色']).split(',').filter(String), g: Number(r['克數']) || 0,
       hours: Number(r['時數']) || 0, estimate: Number(r['估價']) || 0, amount: r['實收'] === '' ? null : Number(r['實收']) || 0,
       paid: r['已付款'] === true, file: String(r['檔案']), note: String(r['備註']), code: String(r['查詢碼']),
-      payBy: String(r['付款方式']), proof: String(r['付款核對資料']), payAt: ms(r['付款回報時間']), start: ms(r['開始時間']) };
+      payBy: String(r['付款方式']), proof: String(r['付款核對資料']), payAt: ms(r['付款回報時間']), start: ms(r['開始時間']), eta: eta[r['編號']] || 0 };
   });
   var have = {};
   book_().getSheetByName(S).getDataRange().getValues().slice(1).forEach(function (r) { have[r[0]] = r[1]; });
@@ -572,6 +577,39 @@ function nextRow_(sh) {
   while (i > 0 && v[i - 1][0] === '') i--;
   if (i >= v.length) sh.insertRowAfter(v.length);
   return i + 1;
+}
+
+/**
+ * 推算每一件大概什麼時候印好，回傳 { 編號: 毫秒 }。
+ * 印到一半可以過夜，但換下一件要有人在，所以只在換件時段內開始新的一件。時間以台灣為準。
+ */
+function eta_(rows) {
+  var v = {};
+  DEFAULTS.forEach(function (d) { v[d[0]] = d[1]; });
+  book_().getSheetByName(S).getDataRange().getValues().slice(1).forEach(function (r) { if (r[1] !== '') v[r[0]] = r[1]; });
+  var H = 36e5, D = 24 * H, TW = 8 * H, a = Number(v['最早換件時間（點）']), b = Number(v['最晚換件時間（點）']), gap = Number(v['每件間隔（分鐘）']) * 6e4;
+  if (!(gap >= 0)) gap = 18e5;
+  var allDay = !(a >= 0 && b <= 24 && a < b);
+  var slot = function (t) {
+    if (allDay) return t;
+    var day = Math.floor((t + TW) / D) * D - TW, h = (t - day) / H;
+    return h < a ? day + a * H : h > b ? day + D + a * H : t;
+  };
+  var out = {}, now = Date.now(), free = 0, len = function (r) { return (Number(r['時數']) || 0) * H; };
+  rows.forEach(function (r) {
+    if (r['狀態'] !== '列印中') return;
+    var s = r['開始時間'] && r['開始時間'].getTime ? r['開始時間'].getTime() : now, end = Math.max(now, s + len(r));
+    out[r['編號']] = end;
+    free = Math.max(free, end + gap);
+  });
+  var t = Math.max(now, free);
+  rows.forEach(function (r) {
+    if (r['狀態'] !== '排隊中') return;
+    t = slot(t) + len(r);
+    out[r['編號']] = t;
+    t += gap;
+  });
+  return out;
 }
 
 /** 已經印了幾秒。沒開始就是 0。 */
