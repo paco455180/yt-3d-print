@@ -12,6 +12,8 @@
  * 管理頁（只有自己能開）：
  * 檔案旁邊按「＋」→ HTML → 取名 admin，貼上 admin.html。再新增一個部署作業，
  * 執行身分：我　／　誰可以存取：只有我自己。這個網址就是管理頁。
+ * 要加其他管理員：把試算表和「3D列印排隊檔案」資料夾共用給他編輯，再新增一個部署作業，
+ * 執行身分：存取網頁應用程式的使用者　／　誰可以存取：所有已登入 Google 帳戶的使用者。
  *
  * 之後改價錢、改狀態都在管理頁或試算表裡改，不用動程式，也不用重新部署。
  *
@@ -102,12 +104,15 @@ function setup() {
 }
 
 /**
- * 主人用自己的帳號打開，會看到管理頁；其他人只會看到一行運作狀態。
- * 管理頁另外部署一份「誰可以存取：只有我自己」，由 Google 登入把關。
+ * 管理員打開會看到管理頁，其他人看不到任何訂單資料。身分由 Google 登入確認。
  */
 function doGet() {
   if (isOwner_()) {
     return HtmlService.createHtmlOutputFromFile('admin').setTitle('列印管理')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  }
+  if (Session.getActiveUser().getEmail()) {
+    return HtmlService.createHtmlOutput('<p style="font:18px/1.7 sans-serif;padding:24px">這個 Google 帳號沒有管理權限，請換成管理員的帳號。</p>')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
   return out_({ ok: true, data: '3D 列印排隊後台運作正常' });
@@ -307,15 +312,23 @@ function cancelOrder(json) {
   return JSON.stringify({ ok: true });
 }
 
-/* ---------- 管理頁用的函式，每一個都先確認是主人本人 ---------- */
+/* ---------- 管理頁用的函式，每一個都先確認是管理員 ---------- */
 
+/** 管理員 = 試算表的擁有者，加上被共用成「編輯者」的人。要增減管理員，改試算表的共用就好。 */
 function isOwner_() {
-  var me = Session.getActiveUser().getEmail();
-  return !!me && me === Session.getEffectiveUser().getEmail();
+  var me = Session.getActiveUser().getEmail().toLowerCase();
+  if (!me) return false;
+  try {
+    var ss = book_(), own = ss.getOwner();
+    return (own && own.getEmail().toLowerCase() === me) ||
+      ss.getEditors().some(function (u) { return u.getEmail().toLowerCase() === me; });
+  } catch (e) {
+    return false; // 沒有試算表權限的人連開都開不了
+  }
 }
 
 function owner_() {
-  if (!isOwner_()) throw new Error('只有機器主人可以使用管理頁。');
+  if (!isOwner_()) throw new Error('這個帳號沒有管理權限。');
 }
 
 function adminState() {
