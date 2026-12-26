@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>3D 列印排隊</title>
+<meta name="claude:search" content="3D 列印排隊報名網站：丟進切片好的 .gcode.3mf 檔，自動估價，並用檔案裡的真實路徑在立體印表機裡逐層播放列印過程。可排隊、看自己那件的列印進度、付款回報或取消。深色攝影棚風格。3D print queue, print progress viewer, G-code preview, quote calculator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;700&family=Archivo+Black&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#111113;--pan:#1b1b1e;--up:#26262a;--ink:#f5f3ef;--mut:#aaa7a1;--line:#3a3a3f;--fil:#ff7a45}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,h2{font-weight:300;line-height:1.15}h1{font-size:clamp(32px,4.4vw,52px)}h2{font-size:clamp(26px,3vw,38px)}h3{font-size:18px}
+.band{padding:clamp(36px,5vw,76px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+button,input,textarea,select{font:inherit;color:inherit}
+input[type=text],input[type=number],textarea,select{width:100%;min-height:48px;padding:10px 13px;background:var(--bg);border:1px solid var(--line);border-radius:10px;font-weight:400}
+label{display:block;font-weight:700}label small,.mut{font-weight:400;color:var(--mut);font-size:14px}
+button{min-height:48px;padding:10px 22px;border:0;border-radius:24px;background:var(--ink);color:#111113;font-weight:700;cursor:pointer}
+button.line{background:none;color:var(--ink);border:1px solid #77747a}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.err{color:#ff9c94;font-weight:700}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#demo{background:var(--up);padding:8px max(5vw,16px);font-size:14px;color:var(--mut)}
+.top{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(360px,1fr);align-items:start}
+.stage{position:sticky;top:0;height:min(100vh,940px);min-height:600px;background:radial-gradient(90% 70% at 50% 42%,#3b3b41,#1d1d20 62%,var(--bg));overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+.stage::after{content:'';position:absolute;inset:0 0 auto;height:210px;background:linear-gradient(#111113e6,#111113a6 50%,#1111130d 92%,#11111300);pointer-events:none}.stage header{z-index:1;position:absolute;left:max(5vw,16px);right:20px;top:clamp(20px,3.4vw,44px);pointer-events:none}.stage header p{margin-top:8px;color:#d0cdc7}
+.hud{z-index:1;position:absolute;left:max(5vw,16px);right:clamp(16px,3vw,40px);bottom:clamp(18px,3vw,36px);background:#111113d9;border-radius:18px;padding:16px 20px}
+.hud .r{display:flex;justify-content:space-between;align-items:baseline;gap:14px}.hud .r b{overflow-wrap:anywhere}#pct{font-size:36px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:8px;border-radius:4px;background:#48484e;margin:12px 0 10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--fil);border-radius:4px}
+#seek{appearance:none;-webkit-appearance:none;width:100%;height:28px;margin:3px 0;padding:0;display:block;background:linear-gradient(var(--fil),var(--fil)) 0 50%/var(--v,0%) 8px no-repeat,linear-gradient(#48484e,#48484e) 0 50%/100% 8px no-repeat;cursor:pointer}#seek::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--ink)}#seek::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--ink)}#seek::-moz-range-track{background:none}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ctl button{min-height:44px;padding:6px 16px;font-size:14px}
+.side{padding:clamp(22px,3vw,44px) max(3vw,16px) 48px}
+.tabs{display:flex;background:var(--pan);border-radius:26px;padding:4px;margin-bottom:26px}.tabs button{flex:1;background:none;color:var(--mut);padding:8px}.tabs button[aria-selected=true]{background:var(--ink);color:#111113}
+.drop{display:block;border:1px dashed #85828a;border-radius:16px;padding:26px 16px;text-align:center;cursor:pointer;background:var(--pan);margin-top:16px}.drop.over{border-style:solid;background:var(--up)}.drop b{font-size:18px;display:block}
+#file{position:absolute;opacity:0;width:1px;height:1px}#file:focus-visible+.drop{outline:2px solid var(--ink);outline-offset:3px}
+.got{display:flex;gap:14px;align-items:center;margin-top:16px}.got img{width:76px;height:76px;object-fit:contain;background:var(--up);border-radius:12px}.got b{overflow-wrap:anywhere}
+.sw{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #8a8790;vertical-align:-1px;margin-right:5px}
+.man{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}details{margin-top:12px}summary{cursor:pointer;min-height:44px;padding:9px 0;color:var(--mut)}
+.sum{margin-top:18px}.sum div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.sum div span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sum .tot{border:0;align-items:baseline;padding-top:16px}.tot b:last-child{font-size:44px;line-height:1;font-weight:300}
+.chk{display:flex;gap:10px;align-items:center;min-height:46px}.chk input{width:20px;height:20px;accent-color:var(--fil);flex:none}
+#form{display:grid;gap:14px;margin-top:20px}#form button{min-height:56px;border-radius:28px;font-size:17px}
+.look{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin:16px 0}.act{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+#saved{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}#saved button{min-height:44px;padding:6px 16px;font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#found{margin-top:26px}.big{font-size:26px;font-weight:300;line-height:1.3;margin-bottom:6px}
+.pay{background:var(--pan);border-radius:16px;padding:20px;margin-top:16px}.pay>b{font-size:36px;font-weight:300;line-height:1.2}.pay fieldset{border:0;margin:8px 0 0;padding:0}.pay legend{padding:0}.pay .to{overflow-wrap:anywhere;margin:8px 0}.pay img{display:block;width:min(240px,100%);border-radius:10px;margin:12px 0}.pay label[for=proof]{margin-top:14px}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}.stage{position:relative;height:clamp(520px,150vw,680px);min-height:0}.man{grid-template-columns:1fr 1fr}.man label:first-child{grid-column:1/-1}}
+</style>
+<div id="demo" hidden>這是預覽，名單和訂單是範例，報名不會真的送出。</div>
+<main class="top">
+<section class="stage" id="stage" aria-label="列印動畫">
+ <canvas id="cv" role="img" aria-label="立體印表機正在逐層列印，左右拖曳可以轉動"></canvas>
+ <header><h1 id="title">3D 列印排隊</h1><p id="status">讀取排隊名單中…</p></header>
+ <div class="hud"><div class="r"><b id="hname">LOGO</b><span id="pct">0%</span></div>
+  <div class="bar" id="bar" role="progressbar" aria-label="列印進度" aria-valuemin="0" aria-valuemax="100" hidden><i id="fill"></i></div>
+  <input type="range" id="seek" min="0" max="1000" value="0" aria-label="拖曳看不同階段">
+  <div class="r mut"><span id="hl"></span><span id="hr"></span></div>
+  <p class="mut" id="hn"></p>
+  <div class="ctl"><button class="line" id="play">暫停</button><button class="line" id="slow">看真實速度</button><button class="line" id="zoom">看整台機器</button><button class="line" id="fast" hidden>快轉看全程</button></div>
+ </div>
+</section>
+<div class="side">
+ <div class="tabs" role="tablist"><button role="tab" id="t1" aria-controls="p1" aria-selected="true">我要列印</button><button role="tab" id="t2" aria-controls="p2" aria-selected="false">我的列印</button></div>
+ <section id="p1" role="tabpanel" aria-labelledby="t1">
+ <h2>放上檔案，先看它怎麼印</h2>
+ <input type="file" id="file" accept=".3mf"><label class="drop" id="drop" for="file"><b>選擇或拖進 .gcode.3mf</b><span class="mut">價格、時間和列印動畫都從你的檔案算出來</span></label>
+ <p id="ferr" class="err" role="alert" style="margin-top:12px" hidden></p>
+ <div class="got" id="got" hidden><img id="thumb" alt="切片預覽圖"><div><b id="fname"></b><div id="fmeta" class="mut"></div><div id="fpath" class="mut" aria-live="polite"></div></div></div>
+ <details id="manual"><summary>還沒切片？自己填數字先抓個價</summary>
+  <div class="man"><label>材料<select id="mType"></select></label><label>克數<input id="mG" type="number" min="0" inputmode="decimal" value="50"></label><label>小時<input id="mH" type="number" min="0" step="0.5" inputmode="decimal" value="3"></label></div>
+ </details>
+ <div class="sum" id="sum" aria-live="polite"></div>
+ <p id="warn" class="mut" style="margin-top:8px"></p>
+ <form id="form" novalidate>
+  <label for="name">暱稱 <small>只有機器主人看得到</small><input type="text" id="name" maxlength="20" autocomplete="nickname"></label>
+  <label for="item">作品名稱 <small>只有機器主人看得到</small><input type="text" id="item" maxlength="40"></label>
+  <label for="contact">聯絡方式 <small>LINE、電話或 IG，只有機器主人看得到</small><input type="text" id="contact" maxlength="80"></label>
+  <label for="link" id="linkbox" hidden>檔案連結 <small>檔案超過 20 MB，請上傳雲端並開啟共用後貼連結</small><input type="text" id="link" maxlength="500" placeholder="https://"></label>
+  <label for="note">備註 <small>可不填，例如想要的顏色</small><textarea id="note" rows="2" maxlength="300"></textarea></label>
+  <p id="err" class="err" role="alert" hidden></p>
+  <button id="send">送出，加入排隊</button>
+ </form>
+ <div id="done" tabindex="-1" hidden></div>
+ </section>
+ <section id="p2" role="tabpanel" aria-labelledby="t2" hidden>
+ <h2>看你的作品印到哪了</h2>
+ <p id="try" class="mut" style="margin-top:8px" hidden>範例：11 正在印，12 等付款。查詢碼是 DEMO 加編號。</p>
+ <div id="saved"></div><button class="line" id="forget" style="margin-top:10px" hidden>清除這台裝置的記錄</button>
+ <form id="lookup"><div class="look"><label for="qno">編號<input type="text" id="qno" inputmode="numeric"></label><label for="qcode">查詢碼<input type="text" id="qcode" maxlength="6" autocomplete="off"></label></div><button>查詢</button></form>
+ <div id="found" aria-live="polite"></div>
+ </section>
+</div>
+</main>
+
+<style>
+.q{background:var(--pan)}#list{list-style:none;margin:30px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:30px 28px}
+#list .bar{margin:10px 0 8px;height:6px}#list .bar i{border-radius:3px}.row{display:flex;justify-content:space-between;gap:12px}.row b{overflow-wrap:anywhere}.row span{white-space:nowrap}.on{color:var(--ink)!important;font-weight:700!important}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px;list-style:none;margin:34px 0 0;padding:0;counter-reset:s}
+.steps li{counter-increment:s;color:var(--mut)}.steps h3{color:var(--ink)}.steps li::before{content:counter(s);font-size:44px;font-weight:300;line-height:1;display:block;margin-bottom:12px;color:var(--ink)}
+@media(max-width:900px){.steps{grid-template-columns:1fr 1fr}}@media(max-width:480px){.steps{grid-template-columns:minmax(0,1fr)}}
+#rates{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:28px;margin:30px 0 0}#rates dt{color:var(--mut)}#rates dd{margin:2px 0 0;font-size:24px;font-weight:300}
+</style>
+<section class="band q"><div class="in"><h2>目前排隊</h2><p class="mut" style="margin-top:8px">這裡只公開排隊順序和列印進度，其他資料只有本人和機器主人看得到。</p><ol id="list"></ol></div></section>
+<section class="band"><div class="in"><h2>怎麼做出可以直接印的檔案</h2>
+<ol class="steps">
+<li><h3>選對機器</h3>裝 Bambu Studio，印表機選 Bambu Lab X2D，噴嘴選 <span id="noz">0.4</span> mm。</li>
+<li><h3>放進模型</h3>要印幾個就在盤上放幾個。只用主噴嘴最大 256 × 256 × 260 mm，兩個噴嘴都用時寬度剩 235.5 mm。</li>
+<li><h3>選材料和支撐</h3>材料選下面有提供的。有懸空的地方記得開支撐，然後按「切片」。</li>
+<li><h3>匯出切片檔</h3>選「檔案 → 匯出 → 匯出單盤切片檔案」，得到 .gcode.3mf。STL 和一般專案檔不收。</li>
+</ol></div></section>
+<section class="band q"><div class="in"><h2>價格怎麼算</h2><dl id="rates"></dl></div></section>
+
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// 從 G-code 取出列印路徑，精簡成動畫用的小檔。座標單位 0.05 mm，高度單位 0.01 mm。
+// 另外存一份完整路徑（含空跑、換料停頓和每段時間），分段打包，給真實速度的動畫用。
+// 層：[頂部高度, 這層厚度, 開始時的進度 0-10000, 原始層號, [[顏色, 類型, x, y, dx, dy, ...], ...]]
+{
+const U=20,MAIN=/^(Outer wall|Overhang wall|Bridge|Support|Support interface|Support transition|Prime tower|Brim|Skirt)$/,TOP=/^(Top surface|Bottom surface)$/,FILL=/^(Inner wall|Sparse infill|Internal solid infill|Gap infill|Floating vertical shell)$/;
+function simplify(p,tol){
+  if(p.length<6)return p;const keep=new Uint8Array(p.length/2),st=[[0,p.length/2-1]];keep[0]=keep[p.length/2-1]=1;
+  while(st.length){const[a,b]=st.pop();if(b-a<2)continue;const ax=p[2*a],ay=p[2*a+1],dx=p[2*b]-ax,dy=p[2*b+1]-ay,l=Math.hypot(dx,dy);let m=0,k=0;
+    for(let i=a+1;i<b;i++){const ex=p[2*i]-ax,ey=p[2*i+1]-ay,d=l>.01?Math.abs(ex*dy-ey*dx)/l:Math.hypot(ex,ey);if(d>m){m=d;k=i}}
+    if(m>tol){keep[k]=1;st.push([a,k],[k,b])}}
+  const o=[];for(let i=0;i<keep.length;i++)if(keep[i])o.push(p[2*i],p[2*i+1]);return o;
+}
+class Reader{
+  constructor(){Object.assign(this,{x:0,y:0,e:0,abs:false,type:'',tool:0,P:0,z:0,h:.2,L:null,all:[],cur:null,rest:'',v:100,est:0,mv:null,anc:[[0,0]]})}
+  pause(s){this.est+=s;if(!this.L||s<.05)return;this.flush();this.L.m.push(JSON.stringify([this.tool,4,Math.round(s*1e3),Math.round(this.x*U),Math.round(this.y*U)]))}
+  flush(){const m=this.mv;this.mv=null;if(!m||!this.L||m.p.length<4)return;const o=[m.c,m.k,Math.max(1,Math.round(m.t*1e3))],p=simplify(m.p,m.k===3?.3:.05);let x=0,y=0;for(let j=0;j<p.length;j+=2){const a=Math.round(p[j]*U),b=Math.round(p[j+1]*U);o.push(a-x,b-y);x=a;y=b}this.L.m.push(JSON.stringify(o))}
+  move(k,pts){const v=this.v;if(!this.mv||this.mv.k!==k||this.mv.c!==this.tool||Math.abs(this.mv.v-v)>v*.15||this.mv.p.length>800){this.flush();this.mv={k,c:this.tool,v,t:0,p:[this.x,this.y]}}
+    const m=this.mv.p;let l=0,x=this.x,y=this.y;for(let i=0;i<pts.length;i+=2){l+=Math.hypot(pts[i]-x,pts[i+1]-y);x=pts[i];y=pts[i+1];m.push(x,y)}
+    const t=l/v+Math.min(.02,l/v*.5);this.mv.t+=t;this.est+=t}
+  end(){if(this.cur&&this.cur.p.length>=4&&this.L)this.L.s.push([this.cur.c,this.cur.k,simplify(this.cur.p,.06)]);this.cur=null}
+  line(s){
+    const c=s.charCodeAt(0);
+    if(c===59){
+      if(s.startsWith('; model printing time:')){const[a,b]=s.split('total estimated time:').map(t=>{const u={d:86400,h:3600,m:60,s:1};let v=0;for(const m of t.matchAll(/(\d+)([dhms])\b/g))v+=m[1]*u[m[2]];return v});if(b>a&&a>0)this.prep=(b-a)/b*100}
+      else if(s.startsWith('; CHANGE_LAYER')){this.end();this.flush();if(!this.L)this.anc.push([this.P,this.est,1]);this.L={z:0,h:.2,e:this.est,s:[],m:[]};this.all.push(this.L)}
+      else if(s.startsWith('; Z_HEIGHT:')){if(this.L)this.L.z=parseFloat(s.slice(11))}
+      else if(s.startsWith('; LAYER_HEIGHT:')){if(this.L)this.L.h=parseFloat(s.slice(15))}
+      else if(s.startsWith('; FEATURE:')){this.end();this.type=s.slice(10).trim()}
+      return}
+    if(c===84){const t=/^T(\d+)/.exec(s);if(t&&+t[1]<32){this.end();if(+t[1]!==this.tool){this.pause(20);this.tool=+t[1]}}return}
+    if(c===77){const m=/^M73 P(\d+)/.exec(s);if(m){if(+m[1]>this.P)this.anc.push([+m[1],this.est]);this.P=Math.max(this.P,+m[1])}else if(s.startsWith('M400')){const w=/ ([SP])([\d.]+)/.exec(s);if(w)this.pause(w[1]==='S'?+w[2]:w[2]/1e3)}else if(/^M82\b/.test(s))this.abs=true;else if(/^M83\b/.test(s))this.abs=false;return}
+    if(c!==71)return;
+    const g=/^G0*(\d+)\b/.exec(s);if(!g)return;const n=+g[1];
+    if(n===92){const e=/E(-?[\d.]+)/.exec(s);if(e)this.e=+e[1];return}
+    if(n===4){const w=/ ([SP])([\d.]+)/.exec(s);if(w)this.pause(w[1]==='S'?+w[2]:w[2]/1e3);return}
+    if(n>3)return;
+    const i=s.indexOf(';'),t=i<0?s:s.slice(0,i),v={};for(const m of t.matchAll(/([XYEIJF])(-?\d*\.?\d+)/g))v[m[1]]=+m[2];
+    if(v.F>0)this.v=Math.max(1,v.F/60);
+    const nx=v.X??this.x,ny=v.Y??this.y;let ex=0;if(v.E!=null){ex=this.abs?v.E-this.e:v.E;this.e=v.E}
+    const moved=nx!==this.x||ny!==this.y||(n>1&&v.I!=null&&v.X!=null);
+    const k=TOP.test(this.type)?2:MAIN.test(this.type)?0:FILL.test(this.type)?1:-1;
+    const arc=[];
+    if(ex>0&&moved&&k>=0&&this.L){
+      if(!this.cur||this.cur.k!==k)this.end(),this.cur={c:this.tool,k,p:[this.x,this.y]};
+      if(n>1&&(v.I||v.J)){
+        const cx=this.x+(v.I||0),cy=this.y+(v.J||0),r=Math.hypot(this.x-cx,this.y-cy),a=Math.atan2(this.y-cy,this.x-cx);let d=Math.atan2(ny-cy,nx-cx)-a;
+        if(n===2&&d>=-1e-6)d-=2*Math.PI;if(n===3&&d<=1e-6)d+=2*Math.PI;
+        const q=Math.min(64,Math.max(2,Math.ceil(Math.abs(d)/(2*Math.acos(Math.max(.5,1-.06/Math.max(r,.07)))))));
+        for(let j=1;j<q;j++)arc.push(cx+r*Math.cos(a+d*j/q),cy+r*Math.sin(a+d*j/q))}
+      arc.push(nx,ny);for(const w of arc)this.cur.p.push(w);this.move(k,arc);
+    }else if(moved){this.end();this.move(3,[nx,ny])}
+    else if(v.E&&!moved)this.pause(Math.min(20,Math.abs(ex)/this.v));
+    this.x=nx;this.y=ny;
+  }
+  text(t){const a=(this.rest+t).split('\n');this.rest=a.pop();for(const s of a)this.line(s)}
+  finish(sec,budget){
+    this.line(this.rest);this.end();this.flush();const A=this.all.filter(l=>l.s.length&&l.z>0);if(!A.length)return null;
+    // 切片軟體寫入的進度點（M73）當時間基準，中間照每段路徑的速度分配
+    const an=[[0,0]];const pre=this.anc.findIndex(a=>a[2]);for(const[i,[p0,e,must]]of this.anc.entries()){const p=must?this.prep??p0:p0,q=an[an.length-1];if(i<pre&&this.prep!=null)continue;if(p>q[0]&&(e>q[1]||must)&&p<100&&(must||p-q[0]>=5))an.push([p,Math.max(e,q[1]+1e-6)])}
+    if(an.length>1&&100-an[an.length-1][0]<3)an.pop();an.push([100,Math.max(this.est,an[an.length-1][1]+1e-3)]);
+    const real=e=>{let k=1;while(k<an.length-1&&an[k][1]<=e+1e-5)k++;const a=an[k-1],b=an[k];return(a[0]+(b[0]-a[0])*Math.min(1,Math.max(0,(e-a[1])/(b[1]-a[1]))))/100*sec};
+    const tm=A.map(l=>real(l.e));tm.push(sec);A.forEach((l,i)=>l.f=tm[i]/sec*100);
+    const cnt=(l,k)=>l.s.reduce((a,s)=>a+(k(s[1])?s[2].length/2-1:0),0),tot=A.reduce((a,l)=>a+cnt(l,k=>k!==1),0);
+    let tol=.06,scale=1;if(tot>budget*3){tol=.2;for(const l of A)for(const s of l.s)if(s[1]!==1)s[2]=simplify(s[2],tol);scale=A.reduce((a,l)=>a+cnt(l,k=>k!==1),0)/tot}
+    const step=Math.max(1,Math.ceil(tot*scale/(budget*.72))),out=[];let carry=[],pz=Math.max(0,A[0].z-A[0].h),first=null;
+    A.forEach((l,i)=>{first??=l;if(i%step!==step-1&&i!==A.length-1){carry.push(...l.s.filter(s=>s[1]===2));return}
+      out.push({z:l.z,h:Math.max(.05,l.z-pz),f:first.f,n:i+1,s:[...carry.filter(()=>step>1),...l.s]});pz=l.z;carry=[];first=null});
+    const inner=out.reduce((a,l)=>a+cnt(l,k=>k===1),0),every=Math.max(1,Math.ceil(inner/(budget*.28)));
+    // 完整路徑分段：每段約 250 KB，切在精簡層的邊界
+    const chunks=[],ks=new Set(out.map(l=>l.n));let from=0,buf=[],size=0;A.forEach((l,i)=>{const t='['+Math.round(l.z*100)+','+Math.round(l.h*100)+',['+l.m.join(',')+']]';buf.push(t);size+=t.length;if(size>25e4&&ks.has(i+1)||i===A.length-1){chunks.push([from,i,'['+buf.join(',')+']']);from=i+1;buf=[];size=0}});
+    return{chunks,t:Math.round(sec),n:A.length,tm:tm.map(x=>Math.round(x*10)),L:out.map((l,i)=>[Math.round(l.z*100),Math.round(l.h*100),Math.round(l.f*100),l.n,l.s.filter(s=>s[1]!==1||i%every===0).map(([c,k,p])=>{const o=[c,k];let x=0,y=0;for(let j=0;j<p.length;j+=2){const a=Math.round(p[j]*U),b=Math.round(p[j+1]*U);o.push(a-x,b-y);x=a;y=b}return o})])};
+  }
+}
+const zip1=async s=>{const z=new JSZip();z.file('p',s);return z.generateAsync({type:'base64',compression:'DEFLATE',compressionOptions:{level:6}})};
+const unzip1=async s=>JSON.parse(await(await JSZip.loadAsync(s,{base64:true})).file('p').async('string'));
+async function wrap(cols,out){const ix=[],local=[];for(const[k,p]of out.entries()){for(const[a,b,s]of p.chunks){ix.push([k,a,b]);local.push(await zip1(s))}delete p.chunks}return{v:1,cols,plates:out,ix,local}}
+async function fromZip(z,plates,cols,onp){
+  const out=[];
+  for(const[i,p]of plates.entries()){
+    const r=new Reader(),td=new TextDecoder();
+    await new Promise((ok,no)=>{z.file(`Metadata/plate_${p.index}.gcode`).internalStream('uint8array').on('data',(d,m)=>{try{r.text(td.decode(d,{stream:true}))}catch(e){no(e)}onp((i+m.percent/100)/plates.length)}).on('error',no).on('end',ok).resume()});
+    const q=r.finish(p.sec,26000/plates.length);if(q)out.push(q);
+  }
+  return out.length?wrap(cols,out):null;
+}
+const pack=d=>zip1(JSON.stringify({...d,local:undefined}));
+const unpack=async s=>{const d=JSON.parse(await(await JSZip.loadAsync(s,{base64:true})).file('p').async('string'));if(d.v!==1||!Array.isArray(d.plates)||!d.plates.length)throw Error('bad');return d};
+// 沒有檔案時的示範：產生一只扭轉花瓶的 G-code，走同一套解析
+function sample(col){
+  const r=new Reader(),N=440,o=['M83'];
+  for(let i=0;i<N;i++){const u=i/N,R=30+13*Math.sin(u*4.4+.4);o.push('; CHANGE_LAYER','; Z_HEIGHT: '+((i+1)*.24).toFixed(2),'; LAYER_HEIGHT: 0.24');
+    if(i<4){o.push('; FEATURE: Bottom surface');for(let q=-24;q<=24;q+=.5){const w=Math.sqrt(Math.max(0,1100-q*q));o.push(`G1 X${128-w} Y${128+q} F18000`,`G1 X${128+w} Y${128+q} E1 F6000`)}}
+    for(const w of[1.35,.9,.45,0]){o.push('; FEATURE: '+(w?'Inner wall':'Outer wall'));for(let j=0;j<=96;j++){const a=j/96*Math.PI*2,d=R*(1+.1*Math.cos(6*a+u*5.2))-w;o.push(`G1 X${(128+d*Math.cos(a)).toFixed(2)} Y${(128+d*Math.sin(a)).toFixed(2)} ${j?'E.1 F'+(w?9000:6000):'F18000'}`)}}}
+  r.text(o.join('\n'));return wrap([col],[r.finish(3600,26000)]);
+}
+// 圖案轉立體：描出每個顏色的輪廓，底板 3 mm，圖案再往上長 12 mm
+function contours(m,w,h,skip){
+  const next=new Map(),at=(x,y)=>x<0||y<0||x>=w||y>=h?0:m[y*w+x],id=(x,y,v)=>((y+1)*(w+2)+x+1)*2+v,P=new Map();
+  const cut=(a,b)=>(.5-a)/(b-a);
+  for(let y=-1;y<h;y++)for(let x=-1;x<w;x++){
+    const a=at(x,y),b=at(x+1,y),c=at(x+1,y+1),d=at(x,y+1),k=(a>.5)|(b>.5)<<1|(c>.5)<<2|(d>.5)<<3;if(!k||k===15)continue;
+    const T=id(x,y,0),B=id(x,y+1,0),L=id(x,y,1),R=id(x+1,y,1);
+    if((a>.5)!==(b>.5))P.set(T,[x+cut(a,b),y]);if((d>.5)!==(c>.5))P.set(B,[x+cut(d,c),y+1]);if((a>.5)!==(d>.5))P.set(L,[x,y+cut(a,d)]);if((b>.5)!==(c>.5))P.set(R,[x+1,y+cut(b,c)]);
+    for(const[s,e]of{1:[[L,T]],2:[[T,R]],3:[[L,R]],4:[[R,B]],5:[[L,T],[R,B]],6:[[T,B]],7:[[L,B]],8:[[B,L]],9:[[B,T]],10:[[T,R],[B,L]],11:[[B,R]],12:[[R,L]],13:[[R,T]],14:[[T,L]]}[k])next.set(s,e)}
+  const out=[];while(next.size){let s=next.keys().next().value,p=[],ar=0,q=null;while(next.has(s)){const e=next.get(s);next.delete(s);const v=P.get(s);if(q)ar+=q[0]*v[1]-v[0]*q[1];p.push(...v);q=v;s=e}
+    p.push(p[0],p[1]);if(p.length>8&&Math.abs(ar/2)>skip)out.push(p)}
+  return out;
+}
+function relief(masks,cols,w,h,tops){
+  const s=Math.min(168/w,120/h),ox=128-w*s/2,oy=128+h*s/2,X=x=>(ox+x*s).toFixed(2),Y=y=>(oy-y*s).toFixed(2),r=new Reader(),o=['M83'],LH=.3,base=10,N=50;
+  const paths=masks.map(m=>contours(m,w,h,3/(s*s)).map(p=>simplify(p,.12/s)));
+  if(!paths.some(p=>p.length))return null;
+  const M=9,rx=w*s/2+M,ry=h*s/2+M,rr=9,pl=[];for(const[cx,cy,a0]of[[rx-rr,ry-rr,0],[rr-rx,ry-rr,1],[rr-rx,rr-ry,2],[rx-rr,rr-ry,3]])for(let i=0;i<=8;i++){const a=(a0+i/8)*Math.PI/2;pl.push([128+cx+rr*Math.cos(a),128+cy+rr*Math.sin(a)])}pl.push(pl[0]);
+  const seg=(x0,y0,x1,y1)=>o.push(`G1 X${x0} Y${y0} F18000`,`G1 X${x1} Y${y1} E1 F9000`);
+  for(let i=0;i<N;i++){
+    o.push('; CHANGE_LAYER','; Z_HEIGHT: '+((i+1)*LH).toFixed(2),'; LAYER_HEIGHT: '+LH);
+    if(i<base){o.push('T0','; FEATURE: Outer wall');pl.forEach((p,j)=>o.push(`G1 X${p[0].toFixed(2)} Y${p[1].toFixed(2)} ${j?'E1 F6000':'F18000'}`));
+      const end=i===0||i===base-1;o.push('; FEATURE: '+(end?'Top surface':'Sparse infill'));for(let y=-ry+.4,f=0;y<ry-.3;y+=end?.6:5,f^=1){const c=Math.max(0,Math.abs(y)-(ry-rr)),x=rx-rr+Math.sqrt(Math.max(0,rr*rr-c*c))-.4;f?seg((128+x).toFixed(2),(128+y).toFixed(2),(128-x).toFixed(2),(128+y).toFixed(2)):seg((128-x).toFixed(2),(128+y).toFixed(2),(128+x).toFixed(2),(128+y).toFixed(2))}continue}
+    masks.forEach((m,k)=>{const E=tops?tops[k]:N;if(!paths[k].length||i>=E)return;o.push('T'+(k+1),'; FEATURE: Outer wall');for(const p of paths[k])for(let j=0;j<p.length;j+=2)o.push(`G1 X${X(p[j])} Y${Y(p[j+1])} ${j?'E1 F6000':'F18000'}`);
+      const top=i===E-1;o.push('; FEATURE: '+(top?'Top surface':'Sparse infill'));
+      for(let y=.3/s;y<h;y+=(top?.5:3.5)/s){const q=Math.min(h-1,y|0);let a=-1;for(let x=0;x<=w;x++){const on=x<w&&m[q*w+x]>.5;if(on&&a<0)a=x;else if(!on&&a>=0){if((x-a)*s>.8)seg(X(a+.2/s),Y(y),X(x-.2/s),Y(y));a=-1}}}});
+  }
+  r.text(o.join('\n'));const f=r.finish(Math.round(r.est*1.05),30000);return f&&wrap(cols,[f]);
+}
+// YT Vibe Studio 的 YT 標誌，照原圖重描的向量
+function fromMark(){
+  const K=4,X0=76,Y0=95,W=166*K,H=99*K,mask=f=>{const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.scale(K,K);g.translate(-X0,-Y0);f(g);const d=g.getImageData(0,0,W,H).data,m=new Float32Array(W*H);for(let i=0;i<m.length;i++)m[i]=d[i*4+3]/255;return m};
+  const poly=(g,p)=>{const n=p.length,a=p[n-1],b=p[0];g.beginPath();g.moveTo((a[0]+b[0])/2,(a[1]+b[1])/2);p.forEach((v,i)=>{const q=p[(i+1)%n];g.arcTo(v[0],v[1],q[0],q[1],v[2]??1.8)});g.closePath();g.fill()};
+  const L=[[[77,96],[101.6,96],[125.6,135.6,.6],[113.2,156.2,.4]],[[151.4,96],[175,96],[162,118.4,0],[136.4,158.6,5],[136.4,192.4],[114,192.4],[114,157.8,2]],[[177.4,96,.6],[202.2,96,.6],[181.2,117.4,7],[164.2,117.4,.6]],[[204,96,3],[240.6,96],[240.6,117.6],[203.8,117.6],[203.8,192.4],[182.2,192.4,.4],[182.2,117.8,5]]];
+  const letters=g=>L.forEach(p=>poly(g,p)),cut=(g,f)=>{g.globalCompositeOperation='destination-out';f(g);g.globalCompositeOperation='source-over'},face=g=>poly(g,[[158.5,137,0],[182.6,157.6,0],[182.6,192.4,0],[158.5,172.4,0]]);
+  const edge=g=>{g.lineWidth=2.2;g.lineJoin='round';for(const p of[[[150.4,96.4],[113.4,157.4]],[[176.2,96.4],[163,118.4],[137.2,158.8],[137.2,192]],[[163.4,118.4],[178,118.4],[183,116],[203,96.4]]]){g.beginPath();p.forEach((v,i)=>i?g.lineTo(...v):g.moveTo(...v));g.stroke()}};
+  // [遮罩, 前緣深度, 後緣深度]，單位 mm，往前為正
+  return standing([[mask(letters),13,-13],[mask(g=>{face(g);cut(g,letters)}),5,-13],[mask(g=>{edge(g);cut(g,letters);cut(g,face)}),9,-9]],['#26262b','#f4f1e8','#8b8d92','#7cc9c0'],W,H);
+}
+// 直立列印：把圖案一列一列當成水平切片，從底部往上印
+function standing(parts,cols,w,h){
+  const s=152/w,LH=.4,base=8,top=h*s,N=base+Math.ceil(top/LH),r=new Reader(),o=['M83'],X=x=>128-w*s/2+x*s;
+  const runs=(m,y)=>{const q=Math.round(y);if(q<0||q>=h)return[];const R=[];let a=-1;const v=x=>m[q*w+x];for(let x=0;x<=w;x++){const on=x<w&&v(x)>.5;if(on&&a<0)a=x;else if(!on&&a>=0){if((x-a)*s>.7)R.push([X(a),X(x)]);a=-1}}return R};
+  const go=(x,y)=>o.push(`G1 X${x.toFixed(2)} Y${y.toFixed(2)} F18000`),ln=(x,y,f=6000)=>o.push(`G1 X${x.toFixed(2)} Y${y.toFixed(2)} E1 F${f}`);
+  const block=(x0,x1,y0,y1,full,rr=.6)=>{rr=Math.min(rr,(x1-x0)/3);o.push('; FEATURE: Outer wall');go(x0+rr,y0);ln(x1-rr,y0);ln(x1,y0+rr);ln(x1,y1-rr);ln(x1-rr,y1);ln(x0+rr,y1);ln(x0,y1-rr);ln(x0,y0+rr);ln(x0+rr,y0);
+    fill(x0,x1,y0,y1,full?.6:4,rr,full)};
+  const fill=(x0,x1,y0,y1,d,rr,top)=>{o.push('; FEATURE: '+(top?'Top surface':'Sparse infill'));let f=0;for(let x=x0+.4;x<x1-.2;x+=d,f^=1){const c=Math.max(0,rr-Math.min(x-x0,x1-x))+.4;go(x,f?y1-c:y0+c);ln(x,f?y0+c:y1-c,9000)}};
+  for(let i=0;i<N;i++){
+    o.push('; CHANGE_LAYER','; Z_HEIGHT: '+((i+1)*LH).toFixed(2),'; LAYER_HEIGHT: '+LH);
+    if(i<base){o.push('T0');block(128-w*s/2-7,128+w*s/2+7,128-23,128+23,i===0||i===base-1,7);continue}
+    const row=k=>h-1-(k-base+.5)*LH/s;
+    parts.forEach(([m,front,back],k)=>{const R=runs(m,row(i));if(!R.length)return;o.push('T'+(k+1));const up=i+1<N?runs(m,row(i+1)):[];
+      for(const[a,b]of R){const y0=128-front,y1=128-back;block(a,b,y0,y1,false);
+        // 上一層沒蓋到的地方補滿，斜面才不會破洞
+        let p=a;for(const[c,d]of[...up.filter(u=>u[1]>a&&u[0]<b),[b,b]]){if(c-p>.3)fill(p,Math.min(b,c),y0,y1,.5,0,true);p=Math.max(p,d)}}});
+  }
+  r.text(o.join('\n'));return wrap(cols,[r.finish(Math.round(r.est*1.05),30000)]);
+}
+async function fromText(t){
+  const L=String(t||'').trim().split(/\s+/).slice(0,3).map(x=>x.slice(0,14));if(!L[0])return null;
+  try{await Promise.race([document.fonts.load('100px "Archivo Black"',t),new Promise(r=>setTimeout(r,3000))])}catch(e){}
+  const c=document.createElement('canvas'),W=c.width=640,F=k=>`${k}px "Archivo Black","Arial Black","Noto Sans TC","PingFang TC",sans-serif`;let g=c.getContext('2d');
+  const sz=L.map(x=>{g.font=F(100);return Math.min(230,100*W*.98/g.measureText(x).width)});const mt=L.map((x,i)=>{g.font=F(sz[i]);const m=g.measureText(x);return[m.actualBoundingBoxAscent,m.actualBoundingBoxDescent]});
+  c.height=Math.ceil(mt.reduce((a,m)=>a+m[0]+m[1]+18,-14));g=c.getContext('2d',{willReadFrequently:true});g.textAlign='center';let y=2;L.forEach((x,i)=>{g.font=F(sz[i]);y+=mt[i][0];g.fillText(x,W/2,y);y+=mt[i][1]+18});
+  const d=g.getImageData(0,0,W,c.height).data,A=L.length>1?[new Float32Array(W*c.height),new Float32Array(W*c.height)]:[new Float32Array(W*c.height)],cut=mt[0][0]+mt[0][1]+11;
+  for(let i=0;i<W*c.height;i++)A[A.length>1&&i/W>=cut?1:0][i]=d[i*4+3]/255;
+  return relief(A,['#26262b','#ff5a2a','#f4f0e8'],W,c.height);
+}
+async function fromImage(src){
+  const im=new Image();await new Promise((ok,no)=>{im.onload=ok;im.onerror=()=>no(Error('圖片打不開，請換 PNG 或 JPG。'));im.src=src});
+  const iw=im.naturalWidth||512,ih=im.naturalHeight||512,k=560/Math.max(iw,ih),W=Math.max(8,Math.round(iw*k)),H=Math.max(8,Math.round(ih*k)),c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(im,0,0,W,H);
+  const d=g.getImageData(0,0,W,H).data,n=W*H,on=new Float32Array(n);let clear=0;for(let i=0;i<n;i++)if(d[i*4+3]<40)clear++;
+  const cor=[0,W-1,n-W,n-1].map(i=>[d[i*4],d[i*4+1],d[i*4+2]]),bg=cor[0].map((_,j)=>cor.map(x=>x[j]).sort((a,b)=>a-b)[1]);
+  for(let i=0;i<n;i++)on[i]=clear>n*.02?d[i*4+3]/255:Math.min(1,Math.hypot(d[i*4]-bg[0],d[i*4+1]-bg[1],d[i*4+2]-bg[2])/110);
+  let x0=W,x1=0,y0=H,y1=0,area=0;const his=new Map();for(let i=0;i<n;i++)if(on[i]>.5){const x=i%W,y=i/W|0;area++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);const q=(d[i*4]>>4)<<8|(d[i*4+1]>>4)<<4|d[i*4+2]>>4,v=his.get(q)||[0,0,0,0];v[0]++;v[1]+=d[i*4];v[2]+=d[i*4+1];v[3]+=d[i*4+2];his.set(q,v)}
+  if(area<n*.003)throw Error('看不出圖案，請用背景透明或單色背景的圖片。');
+  const pal=[];for(const v of[...his.values()].sort((a,b)=>b[0]-a[0])){if(pal.length>2||v[0]<area*.03&&pal.length)break;const p=[v[1]/v[0],v[2]/v[0],v[3]/v[0]];if(pal.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])>75))pal.push(p)}
+  const w=x1-x0+1,h=y1-y0+1,M=pal.map(()=>new Float32Array(w*h));
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y+y0)*W+x+x0;let b=0,bd=1e9;pal.forEach((p,j)=>{const e=Math.hypot(d[i*4]-p[0],d[i*4+1]-p[1],d[i*4+2]-p[2]);if(e<bd){bd=e;b=j}});M[b][y*w+x]=on[i]}
+  const hx=pal.map(p=>'#'+p.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')),lum=pal.reduce((a,p)=>a+p[0]*.3+p[1]*.59+p[2]*.11,0)/pal.length;
+  const r=await relief(M,[lum<95?'#efece5':'#26262b',...hx],w,h);if(!r)throw Error('圖案太細，轉不成立體模型。');return r;
+}
+window.PrintPath={fromMark,fromText,fromImage,fromZip,unzip1,pack,unpack,sample,U};
+}
+</script>
+<script>
+// 立體印表機：和 CoreXY 機型一樣，噴頭在上面走平面，熱床隨層數往下降
+window.Stage=(()=>{
+  const cv=document.getElementById('cv');if(!window.THREE)return null;
+  let R;try{R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){return null}
+  const T=THREE,V=(x,y,z)=>new T.Vector3(x,y,z),big=innerWidth>900,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.05;R.shadowMap.enabled=big;R.shadowMap.type=T.PCFSoftShadowMap;
+  const S=new T.Scene(),cam=new T.PerspectiveCamera(30,1,10,4000);
+  {const e=new T.Scene();e.add(new T.Mesh(new T.BoxGeometry(20,20,20),new T.MeshBasicMaterial({color:0x26262a,side:T.BackSide})));
+   for(const[x,y,z,w,h,i]of[[0,9.5,0,9,9,5],[-9.5,2,3,5,12,2.2],[9.5,3,-2,4,9,1.6],[0,2,9.5,12,3,1.2]]){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(i,i,i*.97),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);e.add(m)}
+   const g=new T.PMREMGenerator(R);S.environment=g.fromScene(e,.03).texture}
+  const key=new T.DirectionalLight(0xfff4e8,1.5);key.position.set(-160,330,260);key.castShadow=big;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-190,right:190,top:190,bottom:-190,near:50,far:900});key.shadow.bias=-.0015;key.shadow.normalBias=.6;S.add(key);
+  const M=(c,r,m,o)=>new T.MeshStandardMaterial({color:new T.Color(c).convertSRGBToLinear(),roughness:r,metalness:m,...o});
+  const shell=M('#55565c',.42,.75),dark=M('#2a2a2e',.55,.4),steel=M('#c9cbd0',.22,1),brass=M('#d8a24a',.25,1),plate=M('#3a352c',.85,.35),pale=M('#d9d7d2',.45,.1),glass=M('#9fb0b8',.05,.1,{transparent:true,opacity:.1,side:T.DoubleSide,depthWrite:false});
+  const rb=(w,h,d,r,m)=>{const s=new T.Shape(),x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
+    const b=Math.min(2,r/3),g=new T.ExtrudeGeometry(s,{depth:d-2*b,bevelSize:b,bevelThickness:b,bevelSegments:2,curveSegments:6});g.translate(0,0,-d/2+b);const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;return o};
+  const put=(p,o,x,y,z)=>{o.position.set(x,y,z);p.add(o);return o};
+  // 機身：寬 392、深 406、高 478 mm
+  const Y0=-330,Y1=148,front=[];
+  for(const x of[-184,184])for(const z of[-190,190])put(S,rb(24,Y1-Y0,24,7,shell),x,(Y0+Y1)/2,z);
+  for(const y of[Y0+14,Y1-12]){for(const z of[-190,190]){const o=put(S,rb(392,28,24,7,shell),0,y,z);if(z>0&&y>0)front.push(o)}for(const x of[-184,184]){const o=rb(380,28,24,7,shell);o.rotation.y=Math.PI/2;put(S,o,x,y,0)}}
+  put(S,rb(360,460,6,3,dark),0,-91,-196);put(S,rb(360,8,370,3,dark),0,Y0+20,0);
+  for(const x of[-184,184]){const o=new T.Mesh(new T.PlaneGeometry(356,430),glass);o.rotation.y=Math.PI/2;put(S,o,x,-91,0)}
+  const led=new T.Mesh(new T.BoxGeometry(250,3,3),new T.MeshBasicMaterial({color:0xfff6ea}));put(S,led,0,112,-186);
+  for(const[x,z]of[[-160,-150],[160,-150],[0,-178]]){const o=new T.Mesh(new T.CylinderGeometry(4,4,430,16),steel);put(S,o,x,-100,z)}
+  for(const x of[-164,164]){const o=new T.Mesh(new T.CylinderGeometry(4.5,4.5,366,16),steel);o.rotation.x=Math.PI/2;put(S,o,x,62,0)}
+  const gan=new T.Group();S.add(gan);put(gan,rb(328,17,15,3,steel),0,62,-22);for(const x of[-164,164])put(gan,rb(30,34,48,5,dark),x,62,-12);
+  const hd=new T.Group();S.add(hd);put(hd,rb(58,78,46,9,dark),0,58,0);put(hd,rb(46,50,5,6,pale),0,64,25);
+  {const f=new T.Mesh(new T.CylinderGeometry(15,15,3,32),dark);f.rotation.x=Math.PI/2;put(hd,f,0,66,28);for(let i=0;i<7;i++){const b=new T.Mesh(new T.BoxGeometry(3.5,12,1),steel);b.position.set(Math.sin(i*.9)*7.5,66+Math.cos(i*.9)*7.5,30);b.rotation.z=-i*.9+.5;hd.add(b)}}
+  for(const[x,y]of[[0,0],[21,4]]){put(hd,new T.Mesh(new T.CylinderGeometry(6,6,11,20),steel),x,y+13.5,0);put(hd,new T.Mesh(new T.CylinderGeometry(4.6,.5,8,20),brass),x,y+4,0)}
+  const hot=new T.PointLight(0xff9a55,.5,60);put(hd,hot,0,3,9);
+  const tubeG=new T.BufferGeometry();tubeG.setAttribute('position',new T.BufferAttribute(new Float32Array(25*3),3));const tube=new T.Line(tubeG,new T.LineBasicMaterial({color:0xe9e7e2}));tube.frustumCulled=false;S.add(tube);
+  const bed=new T.Group();S.add(bed);put(bed,rb(262,262,3,6,plate),0,-1.6,0).rotation.x=-Math.PI/2;put(bed,rb(270,270,9,8,dark),0,-8,0).rotation.x=-Math.PI/2;put(bed,rb(70,8,16,3,steel),0,-7,138);
+  {const p=[];for(let i=-112;i<=112;i+=32)p.push(-124,.05,i,124,.05,i,i,.05,-124,i,.05,124);const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));bed.add(new T.LineSegments(g,new T.LineBasicMaterial({color:0x8d8371,transparent:true,opacity:.28})))}
+  const geo=new T.CylinderGeometry(.5,.5,1,6,1,true);geo.rotateX(Math.PI/2);
+  let el=.36,D=null,plates=[],act=-1,mesh=null,mode='loop',p=0,play=!calm,near=true,ang=.42,drag=null,vis=true,last=0,look=V(0,-20,0),dist=600,hx=0,hz=0,onT=()=>{},dirty=true;
+  function build(i){
+    if(act===i)return;act=i;if(mesh){bed.remove(mesh);mesh.material.dispose();mesh.dispose()}
+    const P=plates[i];mesh=new T.InstancedMesh(geo,new T.MeshStandardMaterial({roughness:.5,envMapIntensity:.5,metalness:0,side:T.DoubleSide}),P.n);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=big;
+    const m=new T.Matrix4(),q=new T.Quaternion(),up=V(0,1,0),a=V(0,0,0),s=V(1,1,1),c=P.cols;
+    for(let j=0;j<P.n;j++){const o=j*7,G=P.g,dx=G[o+2]-G[o],dz=G[o+3]-G[o+1],l=Math.hypot(dx,dz);q.setFromAxisAngle(up,Math.atan2(dx,dz));a.set((G[o]+G[o+2])/2,G[o+4]-G[o+5]/2,(G[o+1]+G[o+3])/2);s.set(.62,G[o+5]*1.12,l+.35);m.compose(a,q,s);mesh.setMatrixAt(j,m);mesh.setColorAt(j,c[G[o+6]]||c[0])}
+    bed.add(mesh);
+  }
+  function load(d){
+    D=d;act=-1;clearFine();const U=PrintPath.U,cols=(d.cols.length?d.cols:['#ff7a45']).map(c=>{const k=new T.Color(/^#[0-9a-f]{6}/i.test(c)?c.slice(0,7):'#ff7a45');const h={};k.getHSL(h);k.setHSL(h.h,h.s,Math.min(.93,Math.max(.09,h.l)));return k.convertSRGBToLinear()});
+    plates=d.plates.map(P=>{let n=0;for(const l of P.L)for(const s of l[4])n+=Math.max(0,(s.length-4)/2);n=Math.min(n,60000);
+      const g=new Float32Array(n*7),cum=new Float32Array(n+1),L=[];let i=0,x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
+      for(const l of P.L){const st=i;for(const s of l[4]){let x=s[2],y=s[3];for(let j=4;j<s.length&&i<n;j+=2){const a=x+s[j],b=y+s[j+1],X=x/U-128,Z=128-y/U,X2=a/U-128,Z2=128-b/U;g.set([X,Z,X2,Z2,l[0]/100,l[1]/100,s[0]],i*7);cum[i+1]=cum[i]+Math.hypot(X2-X,Z2-Z);i++;x=a;y=b;x0=Math.min(x0,X,X2);x1=Math.max(x1,X,X2);z0=Math.min(z0,Z,Z2);z1=Math.max(z1,Z,Z2)}}
+        if(i>st)L.push({st,en:i,z:l[0]/100,f:l[2]/1e4,n:l[3]})}
+      return{t:P.t||1,tm:Array.isArray(P.tm)&&P.tm.length===P.n+1?P.tm:null,total:P.n,n:i,g,cum,L,cols,cx:(x0+x1)/2,cz:(z0+z1)/2,w:Math.max(x1-x0,z1-z0),top:L.length?L[L.length-1].z:1}}).filter(P=>P.L.length);
+    if(!plates.length){D=null;return}
+    const sum=plates.reduce((a,P)=>a+P.t,0);let a=0;for(const P of plates){P.a=a/sum;a+=P.t;P.b=a/sum}
+    dirty=true;force=true;ang=plates[0].top<plates[0].w*.25?.16:.34;aim(true);
+  }
+  const at=q=>{const i=Math.max(0,plates.findIndex(P=>q<P.b)),k=q>=1?plates.length-1:i,P=plates[k],u=Math.min(1,Math.max(0,(q-P.a)/(P.b-P.a)));let j=P.L.length-1;while(j>0&&P.L[j].f>u)j--;const l=P.L[j],to=P.L[j+1]?P.L[j+1].f:1;return{k,P,j,l,r:u<l.f?0:Math.min(1,(u-l.f)/Math.max(1e-6,to-l.f)),pre:u<P.L[0].f}};
+  function aim(now){
+    const P=plates[Math.max(0,act)]||plates[0];if(!P)return;const flat=P.top<P.w*.25,s=Math.max(P.w,P.top,42);for(const o of front)o.visible=!near;const asp=cam.aspect||1,k=asp<1?1/Math.max(.55,asp):1;
+    const to=near?V(P.cx*.7,-bed0*.5+s*.02,P.cz*.6):V(0,-92,0),d=near?Math.min(900,flat?s*2.05*k+130:s*2.25*k+130):1180*Math.max(1,k*.92);
+    if(now){look.copy(to);dist=d}else{look.lerp(to,.06);dist+=(d-dist)*.06}
+  }
+  let bed0=0;
+  function frame(dt){
+    if(!D)return;let a,r,done=false;
+    if(mode==='loop'){if(play&&!drag2){p+=dt/26;if(p>1.14)p=0}a=at(Math.min(1,p));r=a.r;done=p>=1}
+    else if(mode==='done'){a=at(1);r=1;done=true}
+    else{if(clock)p=clock();if(p>=1){a=at(1);r=1;done=true}else{if(real(p))return;a=at(p);r=a.r}}
+    if(fine)fine.visible=false;
+    build(a.k);const P=a.P,c0=P.cum[a.l.st],c=c0+(P.cum[a.l.en]-c0)*r;let lo=a.l.st,hi=a.l.en;while(lo<hi){const m=(lo+hi)>>1;P.cum[m+1]<c?lo=m+1:hi=m}
+    const i=Math.min(lo,a.l.en-1),o=i*7,G=P.g,u=Math.min(1,(c-P.cum[i])/Math.max(1e-6,P.cum[i+1]-P.cum[i]));
+    mesh.count=done?P.n:a.pre?0:i+(u>.5?1:0);
+    let tx=G[o]+(G[o+2]-G[o])*u,tz=G[o+1]+(G[o+3]-G[o+1])*u,ty=a.l.z;if(done){tx=-120;tz=-120;ty=P.top+38}
+    const k=Math.min(1,dt*9);hx+=(tx-hx)*k;hz+=(tz-hz)*k;bed0+=(ty-bed0)*(calm||dt>1?1:Math.min(1,dt*6));
+    pose(done);
+    if(done&&play&&!drag&&!calm)ang+=dt*.25;aim(dt>1);view();onT({p:done?1:mode==='loop'?Math.min(1,p):p,layer:done?P.total:a.pre?0:a.l.n,total:P.total,plate:a.k+1,plates:plates.length});
+  }
+  function pose(done){
+    bed.position.y=-bed0;gan.position.z=hz;hd.position.set(hx,.15,hz);hot.intensity=done?0:.5;
+    const q=tubeG.attributes.position;for(let n=0;n<25;n++){const t=n/24,s=1-t;q.setXYZ(n,s*s*hx+2*s*t*hx*.6+t*t*130,s*s*97+2*s*t*205+t*t*120,s*s*hz+2*s*t*(hz-60)-t*t*186)}q.needsUpdate=true;
+  }
+  function view(){
+    const Q=plates[Math.max(0,act)],et=near?(Q&&Q.top<Q.w*.25?.92:.36):.24;el+=(et-el)*(calm||force?1:.08);force=false;const e=el;cam.position.set(look.x+Math.sin(ang)*dist*Math.cos(e),look.y+Math.sin(e)*dist,look.z+Math.cos(ang)*dist*Math.cos(e));cam.lookAt(look);
+    R.render(S,cam);
+  }
+  // 真實速度：照完整路徑和每段時間，算出這一秒噴頭該在哪
+  let clock=null,src=null,fine=null,fk='',fl=null;
+  function clearFine(){if(fine){bed.remove(fine);fine.material.dispose();fine.dispose();fine=null}fk='';fl=null}
+  function real(q){
+    let k=plates.findIndex(P=>q<P.b);if(k<0)k=plates.length-1;const P=plates[k],tm=P.tm;if(!tm||!src)return false;
+    const t=(q-P.a)/(P.b-P.a)*P.t*10;let n=-1,hi=P.total;while(hi-n>1){const m=(n+hi)>>1;tm[m]<=t?n=m:hi=m}
+    if(n<0)return false;const L=src(k,n);if(!L)return false;
+    build(k);const U=PrintPath.U;
+    if(fk!==k+':'+n){
+      clearFine();fk=k+':'+n;let kept=0;for(const l of P.L)if(l.n<=n)kept=l.n;const ls=[];for(let i=kept;i<n;i++){const l=src(k,i);if(l)ls.push(l)}ls.push(L);
+      let c=0;for(const l of ls)for(const s of l[2])if(s[1]<3)c+=(s.length-5)/2;
+      fine=new T.InstancedMesh(geo,new T.MeshStandardMaterial({roughness:.5,envMapIntensity:.5,side:T.DoubleSide}),Math.max(1,c));fine.frustumCulled=false;fine.receiveShadow=big;
+      const M4=new T.Matrix4(),Q=new T.Quaternion(),up=V(0,1,0),A=V(0,0,0),B=V(1,1,1);let i=0;const mv=[];let e=0;
+      for(const l of ls)for(const s of l[2]){const cur=l===L;let x=s[3],y=s[4],len=0;const m=cur?{k:s[1],t0:e,t1:e+s[2],i0:i,p:[x/U-128,128-y/U],d:[0]}:null;
+        for(let j=5;j<s.length;j+=2){const a=x+s[j],b=y+s[j+1],X=x/U-128,Z=128-y/U,dx=s[j]/U,dz=-s[j+1]/U,w=Math.hypot(dx,dz);
+          if(s[1]<3){Q.setFromAxisAngle(up,Math.atan2(dx,dz));A.set(X+dx/2,l[0]/100-l[1]/200,Z+dz/2);B.set(.52,l[1]/100*1.1,w+.3);M4.compose(A,Q,B);fine.setMatrixAt(i,M4);fine.setColorAt(i,P.cols[s[0]]||P.cols[0]);i++}
+          len+=w;if(m){m.p.push(X+dx,Z+dz);m.d.push(len)}x=a;y=b}
+        if(m){mv.push(m);e+=s[2]}}
+      bed.add(fine);let base=0;for(const l of P.L)if(l.n<=n)base=l.en;fl={mv,e:Math.max(1,e),z:L[0]/100,base};
+    }
+    const T1=(t-tm[n])/Math.max(1,tm[n+1]-tm[n])*fl.e;let lo=0,h2=fl.mv.length-1;while(lo<h2){const m=(lo+h2)>>1;fl.mv[m].t1<T1?lo=m+1:h2=m}
+    const m=fl.mv[lo];let x=hx,z=hz,cnt=fine.count;
+    if(m){const D2=m.d,s=Math.min(1,Math.max(0,(T1-m.t0)/Math.max(1,m.t1-m.t0)))*D2[D2.length-1];let i=1;while(i<D2.length-1&&D2[i]<s)i++;
+      if(D2.length<2){x=m.p[0];z=m.p[1]}else{const u=Math.min(1,Math.max(0,(s-D2[i-1])/Math.max(1e-6,D2[i]-D2[i-1])));x=m.p[2*i-2]+(m.p[2*i]-m.p[2*i-2])*u;z=m.p[2*i-1]+(m.p[2*i+1]-m.p[2*i-1])*u}
+      cnt=m.i0+(m.k<3?i-1+(s>=D2[D2.length-1]?1:0):0)}
+    mesh.count=fl.base;fine.visible=true;fine.count=cnt;hx=x;hz=z;bed0=fl.z;pose(false);aim(false);view();
+    onT({p:q,layer:n+1,total:P.total,plate:k+1,plates:plates.length,real:true,sec:(tm[n+1]-tm[n])/10});return true;
+  }
+  let drag2=false,force=true;
+  const size=()=>{const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;R.setPixelRatio(Math.min(devicePixelRatio||1,big?2:1.6));R.setSize(w,h,false);cam.aspect=w/h;const lift=h<700?-.02:0;cam.setViewOffset(w,h,big?-w*.05:0,h*lift,w,h);cam.updateProjectionMatrix();dirty=true;if(D)aim(true)};
+  const ro=new ResizeObserver(size);ro.observe(cv);size();
+  const io=new IntersectionObserver(e=>{vis=e[0].isIntersecting});io.observe(cv);
+  cv.onpointerdown=e=>{drag={x:e.clientX,a:ang};cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(drag){ang=drag.a-(e.clientX-drag.x)*.008;ang=near?ang:Math.max(-.9,Math.min(.9,ang));dirty=true}};cv.onpointerup=cv.onpointercancel=()=>drag=null;
+  const api={auto:true,load,frame,
+    set(o){if('mode'in o)mode=o.mode;if('clock'in o)clock=o.clock;if('src'in o)src=o.src;if('p'in o)p=o.p;if('play'in o)play=o.play;if('near'in o){near=o.near;if(!near)ang=Math.max(-.5,Math.min(.5,Math.atan2(Math.sin(ang),Math.cos(ang))));if(calm)aim(true)}if('hold'in o)drag2=o.hold;dirty=true},
+    get p(){return Math.min(1,p)},get play(){return play},get near(){return near},get mode(){return mode},onTick(f){onT=f}};
+  const tick=t=>{if(calm&&mode==='live'&&t-last<2000){requestAnimationFrame(tick);return}const dt=Math.min(.1,(t-last)/1000||0);last=t;if(api.auto&&vis&&!document.hidden&&(dirty||play||mode==='live'||drag||drag2)){dirty=false;frame(dt)}requestAnimationFrame(tick)};requestAnimationFrame(tick);
+  return api;
+})();
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),hex=c=>/^#[0-9a-f]{6}/i.test(c)?c.slice(0,7):'#b9b0aa';
+const n1=x=>(Math.round(x*10)/10).toLocaleString('zh-TW'),dur=h=>{const m=Math.round(h*60);return m<60?m+' 分鐘':Math.floor(m/60)+' 小時'+(m%60?' '+m%60+' 分':'')};
+const MAX=20*1048576,T0=Date.now();
+const API=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(window.API_URL||'')?window.API_URL:'',live=!!API;
+const lit=c=>{c=hex(c);const v=parseInt(c.slice(1),16),l=(v>>16)*.3+(v>>8&255)*.59+(v&255)*.11;return l<70?'#a9a6b0':c};
+let C,queue=[],job=null,file=null,busy=false,mine={11:{code:'DEMO11',price:55,amount:55,paid:1},12:{code:'DEMO12',price:100,amount:100}};
+
+// 計價：和 Code.gs 的 quote 一樣，改公式要兩邊一起改
+function quote(c,parts,hours){
+  const top=Math.max(...c.mats.map(m=>m.price),0);
+  const mat=parts.reduce((s,x)=>{const m=c.mats.find(y=>y.type===x.type);return s+x.g/1000*(m?m.price:top)},0)*(1+c.waste/100);
+  const work=hours*c.hourly,raw=mat+work+c.fee;
+  return{mat,work,fee:c.fee,raw,total:Math.max(c.min,Math.ceil((raw-1e-6)/c.step)*c.step)};
+}
+
+const demo={
+  s:{config:{title:'3D 列印排隊',open:true,logoText:'',maxQueue:30,maxColors:4,pickup:'機器主人核對金額後，用編號和查詢碼回來付款。印好會用你留的聯絡方式通知。',nozzles:[.4],hourly:7.9,waste:5,fee:20,min:50,step:5,mats:[{type:'PLA',price:450,on:true},{type:'PETG',price:450,on:true},{type:'TPU',price:900,on:false},{type:'ABS',price:600,on:false}]},
+  queue:[{no:11,name:'阿凱',item:'扭轉花瓶',status:'列印中',hours:1,mat:'PLA',color:'#e8643c',pct:.43},{no:12,name:'小雯',item:'多肉花盆三個',status:'排隊中',hours:7.5,mat:'PETG',color:'#f4b400'},{no:13,name:'Jason',item:'相機轉接座',status:'排隊中',hours:1.3,mat:'PETG',color:'#2b2b2b'},{no:14,name:'阿凱',item:'桌遊收納盒',status:'排隊中',hours:11,mat:'PLA',color:'#e2483d'},{no:10,name:'佩佩',item:'餅乾模具',status:'可取件',hours:.9,mat:'PLA',color:'#ffffff'}]},
+  getState(){return{config:this.s.config,queue:this.s.queue.filter(q=>q.status!=='可取件').map(q=>({no:q.no,status:q.status,pct:q.pct||0}))}},
+  getLogo(){return''},
+  addOrder(o){const no=Math.max(...this.s.queue.map(q=>q.no))+1,price=quote(C,o.parts,o.hours).total,code='DEMO'+no;this.s.queue.push({no,name:o.name,item:o.item,status:'排隊中',hours:o.hours,mat:o.parts[0].type,color:o.parts[0].color});mine[no]={code,price,path:o.path,full:o.full};return{no,code,price}},
+  hit(q){const r=this.s.queue.find(x=>x.no===+q.no);if(!r||mine[r.no]?.code!==String(q.code).trim().toUpperCase())throw Error('找不到這筆，請確認編號和查詢碼。');return r},
+  findOrder(q){const r=this.hit(q),m=mine[r.no];return{no:r.no,item:r.item,status:r.status,estimate:m.price,amount:m.amount||0,paid:!!m.paid,reported:!!m.rep,color:r.color,hours:r.hours,elapsed:r.status==='列印中'?r.hours*3600*.43+(Date.now()-T0)/1000:0,hasPath:true,ahead:r.status==='排隊中'?this.s.queue.slice(0,this.s.queue.indexOf(r)).reduce((a,x)=>a+(x.status==='可取件'?0:x.hours*(1-(x.pct||0))),0):0,methods:m.amount?[{id:'jko',name:'街口',text:'範例：街口帳號 000000000（機器主人）',img:''},{id:'bank',name:'銀行轉帳',text:'範例：000 示範銀行 0000-0000-000000（機器主人）',img:''}]:[]}},
+  async getPath(q){const r=this.hit(q),m=mine[r.no];if(!m.path){const d=await PrintPath.sample(r.color);m.path=await PrintPath.pack(d);m.full=d.local.join('\n')}return m.path},
+  async getLayers(q){await this.getPath(q);return(mine[q.no].full||'').split('\n')[q.i]||''},
+  reportPay(q){const r=this.hit(q);if(q.method==='bank'&&!/^\d{5}$/.test(q.proof))throw Error('請填轉出帳號的末五碼，共 5 個數字。');if(!q.proof)throw Error('請填你的街口名稱，方便對帳。');mine[r.no].rep=1;return{ok:true}},
+  cancelOrder(q){const r=this.hit(q);if(mine[r.no].rep)throw Error('這件已經付款或回報付款，要取消請直接聯絡機器主人。');this.s.queue=this.s.queue.filter(x=>x!==r);return{ok:true}}
+};
+// 後台偶爾會慢或斷線：連不上就自動重試。報名帶識別碼，重送也只會算一筆
+async function call(fn,arg){
+  const tries=fn==='reportPay'||fn==='cancelOrder'?1:4;
+  for(let i=0;;i++){
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),fn==='addOrder'?240000:45000);let r;
+    try{const q=await fetch(API,{method:'POST',body:JSON.stringify({fn,arg}),signal:c.signal});r=JSON.parse(await q.text())}
+    catch(e){if(i+1<tries){await new Promise(w=>setTimeout(w,800*2**i));continue}throw Error('連不上後台，請檢查網路後再試一次。')}
+    finally{clearTimeout(t)}
+    if(r.ok)return r.data;throw Error(String(r.error||'後台發生錯誤').replace(/^(Error|Exception):\s*/,''));
+  }
+}
+const api=(fn,arg)=>new Promise((ok,no)=>{
+  if(live)call(fn,arg).then(ok,no);
+  else setTimeout(async()=>{try{ok(JSON.parse(JSON.stringify(await demo[fn](arg))))}catch(e){no(e)}},120);
+});
+
+async function load(){
+  try{const s=await api('getState');C=s.config;queue=s.queue}
+  catch(e){$('status').textContent=C?$('status').textContent:'暫時連不上後台，會自動再試。';if(!C)setTimeout(load,8000);return}
+  $('title').textContent=C.title;$('noz').textContent=C.nozzles.join('、');
+  const wait=queue;
+  $('status').textContent=wait.length?`${wait.length} 件在排`:'現在沒人排，送出就輪到你';
+  drawList();drawRates();
+  const keep=$('mType').value;$('mType').innerHTML=C.mats.map(m=>`<option>${esc(m.type)}</option>`).join('');if(keep)$('mType').value=keep;
+  const full=!C.open||wait.length>=C.maxQueue;$('send').disabled=full||busy;$('send').textContent=full?'目前暫停收單':'送出，加入排隊';
+  draw();
+}
+function drawList(){
+  const own=saved().map(x=>x.no),l=[...queue.filter(q=>q.status==='列印中'),...queue.filter(q=>q.status==='排隊中')];
+  $('list').innerHTML=l.map(q=>{const on=q.status==='列印中',p=on?q.pct||0:0;
+    return `<li><div class="row"><b>#${esc(q.no)}${own.includes(q.no)?'（你的）':''}</b><span class="mut${on?' on':''}">${on?`正在印 ${Math.floor(p*100)}%`:'排隊中'}</span></div><div class="bar"><i style="width:${p*100}%"></i></div></li>`}).join('')||'<li>現在沒有人排隊。</li>';
+}
+function drawRates(){
+  $('rates').innerHTML=[...C.mats.filter(m=>m.on).map(m=>[m.type+' 每克',(m.price/1000).toFixed(2)+' 元']),['失敗損耗','耗材費加 '+C.waste+'%'],['列印費每小時',C.hourly.toFixed(1)+' 元'],['手續費每件',C.fee+' 元'],['最低收費',C.min+' 元']].map(x=>`<div><dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd></div>`).join('');
+}
+const cur=()=>job||{manual:true,parts:[{type:$('mType').value,g:Math.max(0,+$('mG').value||0),color:''}],hours:Math.max(0,+$('mH').value||0)};
+function draw(){
+  if(!C)return;
+  const j=cur(),q=quote(C,j.parts,j.hours),g=j.parts.reduce((a,x)=>a+x.g,0);
+  $('sum').innerHTML=[[`耗材 ${n1(g)} g，含損耗`,q.mat],[`列印費 ${dur(j.hours)}`,q.work],['手續費',q.fee]].map(x=>`<div><span>${esc(x[0])}</span><span>${x[1].toFixed(1)} 元</span></div>`).join('')+`<div class="tot"><b>估價</b><b>NT$ ${q.total.toLocaleString('zh-TW')}</b></div>`;
+  const off=j.parts.filter(p=>C.mats.some(m=>m.type===p.type&&!m.on)),odd=j.parts.filter(p=>!C.mats.some(m=>m.type===p.type)),names=a=>[...new Set(a.map(p=>p.type))].join('、');
+  $('warn').textContent=off.length?`目前沒有提供 ${names(off)}，請換材料重新切片。`:odd.length?`價目表沒有 ${names(odd)}，先用最貴的單價估，機器主人會再確認。`:'實際金額以機器主人確認為準。';
+}
+
+const fail=m=>{$('ferr').textContent=m;$('ferr').hidden=!m};
+async function parse(f){
+  if(!/\.3mf$/i.test(f.name))throw Error('只收 .gcode.3mf。STL、STEP 請先用 Bambu Studio 切片再匯出。');
+  let z;try{z=await JSZip.loadAsync(f)}catch(e){throw Error('檔案打不開，可能沒有下載完整，請重新匯出。')}
+  const raw='這個檔案還沒切片。請在 Bambu Studio 按「切片」，再選「匯出單盤切片檔案」。';
+  const info=z.file('Metadata/slice_info.config'),gc=z.file(/^Metadata\/plate_\d+\.gcode$/);
+  if(!info||!gc.length)throw Error(raw);
+  const plist=[];const x=new DOMParser().parseFromString(await info.async('string'),'text/xml'),by={};let hours=0,ids=[],idx=[];
+  for(const p of x.querySelectorAll('plate')){
+    const m={};for(const e of p.children)if(e.tagName==='metadata')m[e.getAttribute('key')]=e.getAttribute('value');
+    const t=parseFloat(m.prediction)||0;if(!t||!z.file(`Metadata/plate_${m.index}.gcode`))continue;
+    hours+=t/3600;idx.push(m.index);plist.push({index:m.index,sec:t});if(m.printer_model_id)ids.push(m.printer_model_id);
+    let sum=0,used=0;for(const e of p.children)if(e.tagName==='filament'){const g=parseFloat(e.getAttribute('used_g'))||0,type=(e.getAttribute('type')||'PLA').toUpperCase(),color=e.getAttribute('color')||'',k=type+color;sum+=g;if(g>0)used++;(by[k]??={type,color,g:0}).g+=g}
+    if(used>C.maxColors)throw Error(`這個檔案一盤用了 ${used} 種線材，機器一次最多 ${C.maxColors} 種。請減少顏色再切一次。`);
+    if(!sum&&parseFloat(m.weight))(by.x??={type:'PLA',color:'',g:0}).g+=parseFloat(m.weight);
+  }
+  const parts=Object.values(by).filter(p=>p.g>0);if(!hours||!parts.length)throw Error(raw);
+  let ps={};try{ps=JSON.parse(await z.file('Metadata/project_settings.config').async('string'))}catch(e){}
+  const model=String(ps.printer_model||'');
+  if(ids.length?ids.some(i=>i!=='N6'):model&&!/X2D/i.test(model))throw Error(`這個檔案是切給 ${model||'別台機器'} 的。請把印表機改成 Bambu Lab X2D 再切一次。`);
+  const nz=[ps.nozzle_diameter||[]].flat().map(Number).filter(Boolean);
+  if(nz.some(d=>!C.nozzles.includes(d)))throw Error(`這個檔案用 ${nz.join(' / ')} mm 噴嘴，目前只有 ${C.nozzles.join('、')} mm。請改噴嘴設定再切一次。`);
+  const png=z.file(`Metadata/plate_${idx[0]}.png`);
+  return{z,plist,cols:[ps.filament_colour||[]].flat().map(hex),parts,hours,plates:idx.length,known:!!(ids.length||model),img:png?'data:image/png;base64,'+await png.async('base64'):''};
+}
+function show(name){
+  $('got').hidden=false;$('fname').textContent=name;$('thumb').hidden=!job.img;if(job.img)$('thumb').src=job.img;
+  $('fmeta').innerHTML=job.parts.map(p=>`<span class="sw" style="background:${hex(p.color)}"></span>${esc(p.type)} ${n1(p.g)} g`).join('　')+`<br>${dur(job.hours)}${job.plates>1?`，共 ${job.plates} 盤`:''}${job.known?'':'<br>檔案沒寫機型，請確認是用 X2D 切的'}`;
+  $('manual').hidden=true;draw();
+}
+let turn=0;
+async function take(f){
+  if(!f||!C)return;const me=++turn;fail('');job=file=null;$('got').hidden=true;$('manual').hidden=false;$('linkbox').hidden=true;draw();
+  let j;try{j=await parse(f)}catch(e){if(me===turn){fail(e.message);scene()}return}
+  if(me!==turn)return;job=j;file=f;$('linkbox').hidden=f.size<=MAX;$('item').value=f.name.replace(/(\.gcode)?\.3mf$/i,'').slice(0,40);show(f.name);
+  const say=t=>{if(me===turn)$('fpath').textContent=t};
+  j.ready=(async()=>{try{const cols=j.cols.length?j.cols:j.parts.map(p=>hex(p.color));j.path=await PrintPath.fromZip(j.z,j.plist,cols,q=>say(`讀取列印路徑 ${Math.round(q*100)}%`));say(j.path?'':'讀不到列印路徑，不影響報名')}catch(e){say('讀不到列印路徑，不影響報名')}j.z=null;if(me===turn)scene()})();
+}
+$('file').onchange=e=>{take(e.target.files[0]);e.target.value=''};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');take(e.dataTransfer.files[0])};
+for(const i of['mType','mG','mH'])$(i).addEventListener('input',draw);
+
+const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(Error('檔案讀取失敗，請再選一次。'));r.readAsDataURL(f)});
+$('form').onsubmit=async e=>{
+  e.preventDefault();if(busy)return;const say=m=>{$('err').textContent=m;$('err').hidden=!m};say('');
+  if(!job)return say('請先放上切片好的 .gcode.3mf 檔。');
+  for(const[i,l]of[['name','暱稱'],['item','作品名稱'],['contact','聯絡方式']])if(!$(i).value.trim()){say(`請填${l}。`);return $(i).focus()}
+  const big=file&&file.size>MAX;if(big&&!/^https:\/\/\S+$/.test($('link').value.trim())){say('請貼上 https 開頭的檔案連結。');return $('link').focus()}
+  busy=true;$('send').disabled=true;$('send').textContent='上傳中，請不要關掉頁面…';
+  try{
+    const o={rid:job.rid??=(crypto.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2)),name:$('name').value,item:$('item').value,contact:$('contact').value,note:$('note').value,parts:job.parts,hours:job.hours,link:$('link').value.trim()};
+    await job.ready;if(job.path)o.path=await PrintPath.pack(job.path);if(o.path&&o.path.length>=3e6)delete o.path;if(o.path){o.full=job.path.local.join('\n');if(o.full.length>=12e6)delete o.full}
+    if(live&&file&&!big)o.data=await b64(file);
+    const r=await api('addOrder',o);
+    $('done').innerHTML=`<h2 style="margin-top:28px">排進去了，你是 #${esc(r.no)}</h2><p style="font-size:20px;margin:10px 0">查詢碼 <b>${esc(r.code)}</b>，估價 <b>NT$ ${esc(r.price)}</b></p><p>${esc(C.pickup)}</p><p class="mut">查詢進度、付款都要用編號和查詢碼，先截圖或複製起來。</p><div class="act"><button id="see">看我的列印</button><button class="line" id="copy">複製</button><button class="line" id="again">再排一件</button></div>`;remember(r.no,r.code,o.item);$('see').onclick=()=>open1(r.no,r.code);
+    $('copy').onclick=ev=>navigator.clipboard.writeText(`3D 列印 #${r.no}，查詢碼 ${r.code}，估價 NT$${r.price}`).then(()=>ev.target.textContent='已複製',()=>ev.target.textContent='請手動複製');
+    $('again').onclick=()=>{$('done').hidden=true;$('form').hidden=false};
+    $('form').hidden=true;$('done').hidden=false;$('done').focus();
+    $('item').value=$('note').value=$('link').value='';job=file=null;$('got').hidden=true;$('manual').hidden=false;$('linkbox').hidden=true;draw();
+  }catch(x){say(x.message||'送出失敗，請再試一次。')}
+  busy=false;load();
+};
+async function look(q,quiet){
+  const f=$('found');if(!quiet)f.textContent='查詢中…';
+  try{
+    const r=await api('findOrder',q),dead=r.status==='已取消'||r.status==='退件';if(order&&order.no===r.no)r.path=order.path;r.got=Date.now();r.q=q;const same=quiet&&order&&order.key===keyOf(r);r.key=keyOf(r);order=r;remember(r.no,q.code,r.item);if(!r.path&&r.hasPath)api('getPath',{no:q.no,code:q.code}).then(s=>s?PrintPath.unpack(s):null).then(d=>{if(order===r||order?.no===r.no){order.path=d;scene()}}).catch(()=>{});scene();if(same)return;
+    const money=dead?'':r.paid?`已付款 NT$ ${esc(r.amount||r.estimate)}，謝謝。`:!r.amount?`估價 NT$ ${esc(r.estimate)}。金額還沒確認，先不要付款，確認後這裡會出現付款方式。`:r.reported?`NT$ ${esc(r.amount)}，已收到你的付款回報，等機器主人核對。`:'';
+    const pay=!dead&&!r.paid&&r.amount&&!r.reported;
+    f.innerHTML=`<p class="big">#${esc(r.no)} ${esc(r.item)}<br>${esc(headline(r))}</p><p>${money}</p>`+
+      (pay?`<div class="pay">應付金額<br><b>NT$ ${esc(r.amount)}</b>`+(r.methods.length?`<form id="pf" novalidate><fieldset><legend class="mut">付款方式</legend>${r.methods.map((m,i)=>`<label class="chk"><input type="radio" name="pm" value="${esc(m.id)}"${i?'':' checked'}>${esc(m.name)}</label>`).join('')}</fieldset><div id="to"></div><label for="proof"><span id="pl"></span><input type="text" id="proof" maxlength="30" autocomplete="off"></label><p id="perr" class="err" role="alert" hidden></p><div class="act"><button id="pb">我付好了</button></div></form>`:'<p>付款方式請直接問機器主人。</p>')+'</div>':'')+
+      (r.status==='排隊中'&&!r.paid&&!r.reported?'<div class="act"><button class="line" id="cx">取消這件</button></div>':'');
+    if($('pf')){
+      const pick=()=>{const m=r.methods.find(x=>x.id===f.querySelector('[name=pm]:checked').value);
+        $('to').innerHTML=(m.text?`<p class="to">${esc(m.text)}</p><button type="button" class="line" id="cp">複製帳號資料</button>`:'')+(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(m.img)?`<img src="${m.img}" alt="${esc(m.name)}收款碼">`:'');
+        $('pl').textContent=m.id==='bank'?'轉出帳號末五碼':'你的街口名稱';$('proof').inputMode=m.id==='bank'?'numeric':'text';
+        if($('cp'))$('cp').onclick=e=>navigator.clipboard.writeText(m.text).then(()=>e.target.textContent='已複製',()=>e.target.textContent='請手動複製');return m};
+      pick();f.querySelectorAll('[name=pm]').forEach(e=>e.onchange=pick);
+      $('pf').onsubmit=async e=>{e.preventDefault();const b=$('pb');b.disabled=true;$('perr').hidden=true;
+        try{await api('reportPay',{...q,method:pick().id,proof:$('proof').value.trim()});look(q)}catch(x){$('perr').textContent=x.message;$('perr').hidden=false;b.disabled=false}};
+    }
+    if($('cx'))$('cx').onclick=async ev=>{const b=ev.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='確定取消？再按一次';return}b.disabled=true;try{await api('cancelOrder',q);f.textContent='已取消。';order=null;scene();load()}catch(x){f.textContent=x.message}};
+  }catch(x){if(!quiet){f.textContent=x.message;order=null;scene()}}
+}
+$('lookup').onsubmit=e=>{e.preventDefault();fast=false;look({no:$('qno').value.replace(/\D/g,''),code:$('qcode').value})};
+
+// 我的列印：記在這台裝置，下次打開不用重打
+let tab=1,order=null;
+const keyOf=r=>JSON.stringify([r.no,r.status,r.amount,r.paid,r.reported,r.methods.length]);
+const saved=()=>{try{return JSON.parse(localStorage.getItem('orders')||'[]')}catch(e){return[]}};
+function remember(no,code,item){if(!live)return;try{localStorage.setItem('orders',JSON.stringify([{no,code,item},...saved().filter(x=>x.no!==no)].slice(0,8)))}catch(e){}chips()}
+function chips(){$('forget').hidden=!saved().length;$('saved').replaceChildren(...saved().map(x=>{const b=document.createElement('button');b.className='line';b.textContent=`#${x.no} ${x.item}`;b.onclick=()=>open1(x.no,x.code);return b}))}
+function open1(no,code){$('qno').value=no;$('qcode').value=code;go(2);look({no,code})}
+function go(n){tab=n;for(const i of[1,2]){$('t'+i).setAttribute('aria-selected',i===n);$('p'+i).hidden=i!==n}scene()}
+$('t1').onclick=()=>go(1);$('t2').onclick=()=>go(2);
+const prog=r=>r.status==='可取件'||r.status==='已完成'?1:r.status==='列印中'&&r.hours?Math.min(.99,(r.elapsed+(Date.now()-r.got)/1000)/3600/r.hours):0;
+const headline=r=>r.status==='列印中'?'正在印':r.status==='排隊中'?(r.ahead>.02?'前面還要約 '+dur(r.ahead):'下一個就是你'):r.status==='可取件'?'印好了，可以取件':r.status;
+// 完整路徑一次拿一小段，快用完時先拿下一段
+function source(d,q){
+  const got=new Map(),ask=i=>{if(got.has(i)||!d.ix[i])return;got.set(i,null);Promise.resolve(d.local?d.local[i]:api('getLayers',{no:q.no,code:q.code,i})).then(s=>s?PrintPath.unzip1(s):Promise.reject()).then(v=>{got.set(i,v);for(const k of got.keys())if(Math.abs(k-i)>2)got.delete(k)}).catch(()=>setTimeout(()=>got.delete(i),60000))};
+  return(k,n)=>{const i=(d.ix||[]).findIndex(x=>x[0]===k&&n>=x[1]&&n<=x[2]);if(i<0)return null;ask(i);const x=d.ix[i];if(n>x[2]-Math.max(3,(x[2]-x[1])*.4))ask(i+1);const v=got.get(i);return v?v[n-x[1]]:null};
+}
+// 決定舞台現在演什麼。列印中一定是真實速度；其他時候預設加速預覽，可切成真實速度
+let fast=false,slow=false,demoPath=null,shown=null,clockKey='';
+const secs=d=>d.plates.reduce((a,p)=>a+p.t,0);
+function scene(){
+  const mineOn=tab===2&&order,st=mineOn?order.status:'',d=mineOn?order.path:tab===1&&job?job.path:null,wait=mineOn?!d:tab===1&&job&&!job.path;
+  const isLive=st==='列印中'&&!fast,isDone=(st==='可取件'||st==='已完成')&&!fast,canSlow=!isLive&&!isDone,mode=isLive||canSlow&&slow?'live':isDone?'done':'loop';
+  $('hname').textContent=mineOn?`#${order.no} ${order.item}`:tab===1&&job?$('fname').textContent:logoName;
+  $('bar').hidden=canSlow;$('seek').hidden=!canSlow;$('play').hidden=mode!=='loop';$('slow').hidden=!canSlow;$('slow').textContent=slow?'看加速預覽':'看真實速度';
+  $('fast').hidden=!(st==='列印中'||st==='可取件'||st==='已完成')||!d;$('fast').textContent=fast?(st==='列印中'?'回到現在進度':'看成品'):'快轉看全程';
+  const data=d||demoPath;
+  $('stage').style.setProperty('--fil',lit(d?d.cols[d.plates[0].L[0][4][0][0]]||d.cols[0]:mineOn?order.color:tab===1&&job?job.parts[0].color:demoPath?.cols[3]||demoPath?.cols[1]||'#7cc9c0'));
+  if(Stage&&data){
+    $('cv').style.opacity=wait?.18:1;
+    if(shown!==data){shown=data;clockKey='';Stage.load(data);Stage.set({p:mode==='loop'?0:1,src:source(data,mineOn?order.q:null)})}
+    const key=mode+(isLive?order.no+':'+order.got:slow?'s':'');
+    if(key!==clockKey){clockKey=key;const o=order;
+      if(mode==='live'&&isLive)Stage.set({mode,clock:()=>prog(o)});
+      else if(mode==='live')realFrom(Stage.p>=1?0:Stage.p);
+      else Stage.set({mode,clock:null,...(mode==='loop'?{}:{p:1})})}
+  }
+  if(wait||!Stage||!data)hud(null);
+}
+function realFrom(p){const t0=Date.now(),T=secs(shown);Stage.set({mode:'live',clock:()=>Math.min(1,p+(Date.now()-t0)/1000/T)})}
+// 沒有檔案或訂單時，主畫面印自己的 LOGO
+let logoName='LOGO';
+async function logo(img){
+  let d=null;if(img)d=await PrintPath.fromImage(img);
+  if(!d)d=await PrintPath.fromText(C?.logoText)||await PrintPath.fromMark();
+  logoName=img?'我們的 LOGO':C?.logoText||'YT Vibe Studio';demoPath=d;clockKey='';scene();
+}
+function hud(t){
+  const o=tab===2?order:null,L=o&&o.status==='列印中'&&!fast,P=L?prog(o):t?t.p:o?prog(o):0,full=o&&!fast&&(o.status==='可取件'||o.status==='已完成'),q=full?1:P,digits=L||slow&&!full?1:0;
+  $('pct').textContent=(Math.floor(q*100*10**digits)/10**digits).toFixed(digits)+'%';$('fill').style.width=q*100+'%';$('bar').setAttribute('aria-valuenow',Math.floor(q*100));
+  $('seek').value=P*1000;$('seek').style.setProperty('--v',P*100+'%');
+  $('hl').textContent=t?(t.layer?`第 ${t.layer} / ${t.total} 層`:'加熱、校正中')+(t.plates>1?`，第 ${t.plate} / ${t.plates} 盤`:''):!Stage?'這個瀏覽器不能顯示立體動畫':o?(o.hasPath?'讀取動畫中…':'這件沒有動畫資料'):job&&tab===1?'正在讀你的檔案…':'';
+  const d=o?o.path:tab===1&&job?job.path:demoPath,X=d?`${Math.max(1,Math.round(secs(d)/26)).toLocaleString('zh-TW')} 倍速`:'';
+  $('hn').textContent=(L||slow&&!full)&&t?(t.real?`真實速度，這一層約 ${t.sec<90?Math.round(t.sec)+' 秒':dur(t.sec/3600)}`:t.layer?'真實速度，正在載入細部路徑':'真實速度'):'';
+  if(L){const left=o.hours*(1-P);$('hr').textContent=P>=.99?'快好了，等機器主人確認':`剩約 ${dur(left)}，${new Date(Date.now()+left*36e5).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})} 印好`}
+  else $('hr').textContent=full?'完成':(o&&o.status==='排隊中'?'還沒開始，':'')+(slow?'1 倍速':X&&'預覽 '+X);
+}
+if(Stage){
+  let n=0;Stage.onTick(t=>{if($('cv').style.opacity!=='0.18'&&(n++%4===0||!Stage.play))hud(t)});
+  const lab=()=>$('play').textContent=Stage.play?'暫停':'播放';lab();
+  $('play').onclick=()=>{Stage.set({play:!Stage.play});lab()};
+  $('zoom').onclick=()=>{Stage.set({near:!Stage.near});$('zoom').textContent=Stage.near?'看整台機器':'看近一點'};
+  $('seek').oninput=e=>{const p=e.target.value/1000;if(slow)realFrom(p);else{Stage.set({p,play:false});lab()}};
+  $('slow').onclick=()=>{slow=!slow;if(!slow)Stage.set({play:true});lab();scene()};
+  $('fast').onclick=()=>{fast=!fast;slow=false;if(fast)Stage.set({play:true,p:0});lab();scene()};
+}else document.querySelector('.ctl').hidden=true;
+$('forget').onclick=()=>{try{localStorage.removeItem('orders')}catch(e){}order=null;$('found').textContent=$('qno').value=$('qcode').value='';chips();drawList();scene()};
+setInterval(()=>{if(!Stage&&order&&tab===2)hud(null)},5000);
+chips();
+if(!live){$('try').hidden=false;$('qno').value='11';$('qcode').value='DEMO11'}
+$('demo').hidden=live;
+scene();
+load().then(()=>{api('getLogo').catch(()=>'').then(s=>logo(s)).catch(()=>logo(''));if(live&&C&&saved().length){const x=saved()[0];open1(x.no,x.code)}});
+if(live)setInterval(()=>{if(document.hidden||busy)return;load();if(tab===2&&order&&!$('pf')?.contains(document.activeElement))look(order.q,true)},60000);
+}
+</script></body></html>
