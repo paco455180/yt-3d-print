@@ -45,7 +45,7 @@ button.line{background:none;color:var(--ink);border:1px solid #77747a}button:dis
 #file{position:absolute;opacity:0;width:1px;height:1px}#file:focus-visible+.drop{outline:2px solid var(--ink);outline-offset:3px}
 .got{display:flex;gap:14px;align-items:center;margin-top:16px}.got img{width:76px;height:76px;object-fit:contain;background:var(--up);border-radius:12px}.got b{overflow-wrap:anywhere}
 .sw{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #8a8790;vertical-align:-1px;margin-right:5px}
-.man{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}details{margin-top:12px}summary{cursor:pointer;min-height:44px;padding:9px 0;color:var(--mut)}
+.man{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}[aria-invalid=true]{border-color:#ff9c94!important}details{margin-top:12px}summary{cursor:pointer;min-height:44px;padding:9px 0;color:var(--mut)}
 .sum{margin-top:18px}.sum div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.sum div span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
 .sum .tot{border:0;align-items:baseline;padding-top:16px}.tot b:last-child{font-size:44px;line-height:1;font-weight:300}
 .chk{display:flex;gap:10px;align-items:center;min-height:46px}.chk input{width:20px;height:20px;accent-color:var(--fil);flex:none}
@@ -82,11 +82,12 @@ button.line{background:none;color:var(--ink);border:1px solid #77747a}button:dis
  <div class="sum" id="sum" aria-live="polite"></div>
  <p id="warn" class="mut" style="margin-top:8px"></p>
  <form id="form" novalidate>
+  <p class="mut">以下每一格都要填，填完才能送出。</p>
   <label for="name">暱稱 <small>只有機器主人看得到</small><input type="text" id="name" maxlength="20" autocomplete="nickname"></label>
   <label for="item">作品名稱 <small>只有機器主人看得到</small><input type="text" id="item" maxlength="40"></label>
   <label for="contact">聯絡方式 <small>LINE、電話或 IG，只有機器主人看得到</small><input type="text" id="contact" maxlength="80"></label>
   <label for="link" id="linkbox" hidden>檔案連結 <small>檔案超過 20 MB，請上傳雲端並開啟共用後貼連結</small><input type="text" id="link" maxlength="500" placeholder="https://"></label>
-  <label for="note">備註 <small>可不填，例如想要的顏色</small><textarea id="note" rows="2" maxlength="300"></textarea></label>
+  <label for="note">備註 <small>例如想要的顏色，沒有就填「無」</small><textarea id="note" rows="2" maxlength="300"></textarea></label>
   <p id="err" class="err" role="alert" hidden></p>
   <button id="send">送出，加入排隊</button>
  </form>
@@ -244,10 +245,12 @@ $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');take(
 for(const i of['mType','mG','mH'])$(i).addEventListener('input',draw);
 
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(Error('檔案讀取失敗，請再選一次。'));r.readAsDataURL(f)});
+$('form').addEventListener('input',e=>{if(e.target.value.trim())e.target.removeAttribute('aria-invalid')});
 $('form').onsubmit=async e=>{
   e.preventDefault();if(busy)return;const say=m=>{$('err').textContent=m;$('err').hidden=!m};say('');
   if(!job)return say('請先放上切片好的 .gcode.3mf 檔。');
-  for(const[i,l]of[['name','暱稱'],['item','作品名稱'],['contact','聯絡方式']])if(!$(i).value.trim()){say(`請填${l}。`);return $(i).focus()}
+  const miss=[['name','暱稱'],['item','作品名稱'],['contact','聯絡方式'],['note','備註']].filter(([i])=>{const no=!$(i).value.trim();$(i).setAttribute('aria-invalid',no);return no});
+  if(miss.length){say(`還沒填：${miss.map(m=>m[1]).join('、')}。全部填完才能送出。`);return $(miss[0][0]).focus()}
   const big=file&&file.size>MAX;if(big&&!/^https:\/\/\S+$/.test($('link').value.trim())){say('請貼上 https 開頭的檔案連結。');return $('link').focus()}
   busy=true;$('send').disabled=true;$('send').textContent='上傳中，請不要關掉頁面…';
   try{

@@ -158,8 +158,8 @@ function getLogo() {
 
 function addOrder(json) {
   var o = JSON.parse(json), c = config_();
-  var name = text_(o.name, 20), contact = text_(o.contact, 80), item = text_(o.item, 40);
-  if (!name || !contact || !item) throw new Error('暱稱、聯絡方式、作品名稱都要填。');
+  var name = text_(o.name, 20), contact = text_(o.contact, 80), item = text_(o.item, 40), note = text_(o.note, 300);
+  if (!name || !contact || !item || !note) throw new Error('暱稱、作品名稱、聯絡方式、備註都要填，沒有備註就填「無」。');
 
   var hours = Number(o.hours);
   var parts = (Array.isArray(o.parts) ? o.parts : []).slice(0, 16).map(function (x) {
@@ -218,7 +218,7 @@ function addOrder(json) {
     var row = [no, '排隊中', new Date(), t_(name), t_(contact), t_(item), t_(types.join('+')),
       t_(parts.map(function (x) { return x.color; }).filter(String).join(',')),
       Math.round(g * 10) / 10, Math.round(hours * 100) / 100, price, '', false,
-      t_(link), t_(text_(o.note, 300)), t_(code), '', '', '', '', pathId, fullId];
+      t_(link), t_(note), t_(code), '', '', '', '', pathId, fullId];
     var sh = book_().getSheetByName(Q);
     sh.getRange(nextRow_(sh), 1, 1, row.length).setValues([row]);
     SpreadsheetApp.flush();
