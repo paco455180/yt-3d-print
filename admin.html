@@ -22,6 +22,9 @@ header{padding:26px 0 18px}header .in{display:flex;flex-wrap:wrap;gap:14px;align
 nav{display:flex;background:var(--pan);border-radius:25px;padding:4px}nav button{border:0;min-height:44px;color:var(--mut)}nav button[aria-selected=true]{background:var(--ink);color:#111113}
 .now{background:var(--pan);border-block:1px solid var(--line);padding:22px 0}.now .r{display:flex;justify-content:space-between;gap:16px;align-items:end}
 .pct{font-size:48px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}.bar{height:8px;border-radius:4px;background:#48484e;margin:14px 0 10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--go)}
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:center}.view{position:relative;height:clamp(320px,46vw,460px);border-radius:18px;overflow:hidden;background:radial-gradient(90% 70% at 50% 42%,#3b3b41,#1d1d20 62%,var(--bg))}.view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+.cap{position:absolute;inset:0 0 auto;padding:14px 18px 34px;background:linear-gradient(#111113e0,#11111300);display:flex;justify-content:space-between;gap:14px;pointer-events:none}.cap b{overflow-wrap:anywhere}.cap span{flex:none;font-size:14px}.vb{position:absolute;left:14px;right:14px;bottom:14px;display:flex;flex-wrap:wrap;gap:8px}.vb button{background:#111113d9;min-height:44px;font-size:14px;padding:6px 16px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr);gap:18px}.view{height:340px}}
 .act{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .filt{display:flex;gap:8px;overflow-x:auto;padding:22px 0 12px}.filt button{flex:none;font-weight:400;border-color:var(--line)}.filt button[aria-pressed=true]{background:var(--ink);color:#111113;font-weight:700}.filt b{margin-left:7px}
 #find{max-width:360px}
@@ -37,7 +40,7 @@ nav{display:flex;background:var(--pan);border-radius:25px;padding:4px}nav button
 <header><div class="in"><div><h1>列印管理</h1><p class="mut" id="sub">讀取中…</p></div>
 <nav role="tablist"><button role="tab" id="tA" aria-selected="true">訂單</button><button role="tab" id="tB" aria-selected="false">設定</button></nav></div></header>
 <main id="A">
-<section class="now"><div class="in" id="now"><p class="mut">讀取中…</p></div></section>
+<section class="now"><div class="in two"><div class="view" id="view"><canvas id="cv" role="img" aria-label="正在列印的立體畫面，左右拖曳可以轉動"></canvas><div class="cap"><b id="cn">讀取中…</b><span id="cl"></span></div><div class="vb"><button id="fast" hidden>快轉看全程</button><button id="zoom">看整台機器</button><button id="back" hidden>回到正在印的</button></div></div><div id="now"><p class="mut">讀取中…</p></div></div></section>
 <div class="in"><div class="filt" id="filt"></div><input type="text" id="find" placeholder="找編號、名字、作品或聯絡方式" aria-label="搜尋訂單"><ul id="list"></ul></div>
 </main>
 
@@ -49,6 +52,9 @@ nav{display:flex;background:var(--pan);border-radius:25px;padding:4px}nav button
 </style>
 <main id="B" hidden><div class="in"><form id="set" novalidate></form></div></main>
 <div id="toast" role="status" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://paco455180.github.io/yt-3d-print/stage.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),hex=c=>/^#[0-9a-f]{6}/i.test(c)?c.slice(0,7):'#b9b0aa';
@@ -64,7 +70,7 @@ function take(s){D=s;skew=s.now-Date.now();draw()}
 async function load(quiet){try{take(await run('adminState'))}catch(e){if(!quiet)$('sub').textContent=e.message}}
 async function save(fn,arg,msg,undo){
   if(busy)return false;busy=true;document.body.style.cursor='progress';toast('儲存中…');
-  for(const b of document.querySelectorAll('main button'))b.disabled=true;
+  for(const b of document.querySelectorAll('#now button,#list button,#set button'))b.disabled=true;
   try{const s=await run(fn,arg);busy=false;take(s);toast(msg,undo);return true}catch(e){busy=false;draw();toast(e.message);return false}finally{busy=false;document.body.style.cursor='';for(const b of document.querySelectorAll('#set button'))b.disabled=false}
 }
 // 給朋友的通知文字，網站不會自動發，複製後自己貼
@@ -83,7 +89,7 @@ function card(o,i,line){
   <div class="facts"><div><span>聯絡方式</span>${esc(o.contact)}</div><div><span>材料</span>${o.colors.map(c=>`<i class="sw" style="background:${hex(c)}"></i>`).join('')}${esc(o.mat)}，${esc(o.g)} g</div><div><span>列印時間</span>${dur(o.hours)}</div>${o.note?`<div><span>備註</span>${esc(o.note)}</div>`:''}</div>
   <div class="money"><label>實收金額<input type="number" min="0" inputmode="numeric" id="amt${esc(o.no)}" value="${esc(o.amount??o.estimate)}"></label>${o.amount===null?btn(o,'amount','確認金額','main'):btn(o,'amount','更新金額')}${btn(o,'paid',o.paid?'改成未付款':'已收到款',needPay(o)&&o.payAt?'go':'')}
   <p>${o.paid?'已付款':o.amount===null?`估價 ${nt(o.estimate)}，確認後對方才能付款`:o.payAt?`<span class="hey">對方說付了：${esc(o.payBy)}「${esc(o.proof)}」，${when(o.payAt)}</span>`:'還沒付款'}${o.paid&&o.payAt?`，${esc(o.payBy)}「${esc(o.proof)}」`:''}</p></div>
-  <div class="act">${step}${https?`<a class="btn" href="${esc(o.file)}" target="_blank" rel="noopener">打開檔案</a>`:''}${btn(o,'copy','複製通知文字')}${s==='排隊中'?(L>0?btn(o,'up','上移'):'')+(L<line.length-1?btn(o,'down','下移'):''):''}${s==='列印中'?btn(o,'again','重新計時')+btn(o,'queue','放回排隊'):''}${dead(o)||s==='已完成'?'':btn(o,'reject','退件')}</div></li>`;
+  <div class="act">${step}${https?`<a class="btn" href="${esc(o.file)}" target="_blank" rel="noopener">打開檔案</a>`:''}${btn(o,'view','看動畫')}${btn(o,'copy','複製通知文字')}${s==='排隊中'?(L>0?btn(o,'up','上移'):'')+(L<line.length-1?btn(o,'down','下移'):''):''}${s==='列印中'?btn(o,'again','重新計時')+btn(o,'queue','放回排隊'):''}${dead(o)||s==='已完成'?'':btn(o,'reject','退件')}</div></li>`;
 }
 function draw(){
   if(!D)return;const O=D.orders,line=O.filter(o=>o.status==='排隊中'),P=O.filter(o=>o.status==='列印中'),open=D.settings.find(s=>s.key==='開放報名')?.value!=='否';
@@ -97,12 +103,13 @@ function draw(){
   let l=O.filter(o=>w?[o.no,o.name,o.item,o.contact,o.code].join(' ').toLowerCase().includes(w):F[filter][1](o));
   l=filter==='all'||w?[...l].reverse():l.map((o,i)=>[o,i]).sort((a,b)=>(rank[a[0].status]??3)-(rank[b[0].status]??3)||a[1]-b[1]).map(x=>x[0]);
   $('list').innerHTML=l.slice(0,100).map((o,i)=>card(o,i,line)).join('')||`<li class="mut">${w?'找不到符合的訂單。':'這裡目前沒有訂單。'}</li>`;
-  tick();if(!dirty)drawSet();
+  tick();scene();if(!dirty)drawSet();
 }
 function tick(){if(!D)return;for(const o of D.orders)if(o.status==='列印中'){const p=pct(o),e=document.querySelector(`[data-p="${o.no}"]`);if(!e)continue;e.textContent=Math.floor(p*100)+'%';document.querySelector(`[data-b="${o.no}"]`).style.width=p*100+'%';document.querySelector(`[data-l="${o.no}"]`).textContent=p>=.99?'時間到了，印好就按「印好了」':`${when(o.start)} 開始，剩約 ${dur(o.hours*(1-p))}，${when(o.start+o.hours*36e5)} 印好`}}
 document.addEventListener('click',async e=>{
   const f=e.target.closest('[data-f]');if(f){filter=f.dataset.f;$('find').value='';return draw()}
   const b=e.target.closest('[data-a]');if(!b||busy)return;const a=b.dataset.a,o=D.orders.find(x=>String(x.no)===b.dataset.no);if(!o)return;
+  if(a==='view'){look=o.no;fast=false;go(0);scene();$('view').scrollIntoView({block:'center'});return}
   const back=()=>save('adminUpdate',{no:o.no,status:o.status,start:o.start},`#${o.no} 已復原成「${o.status}」`),st=(s,m)=>save('adminUpdate',{no:o.no,status:s},m,back);
   const ask=t=>{if(b.dataset.sure)return true;b.dataset.sure=1;b.classList.add('sure');b.textContent=t;return false};
   if(a==='start'){const p=D.orders.find(x=>x.status==='列印中');if(p&&!ask(`#${p.no} 還在印，仍要開始？`))return;st('列印中',`#${o.no} 開始印了`)}
@@ -117,6 +124,28 @@ document.addEventListener('click',async e=>{
   if(a==='copy'){const t=notice(o);navigator.clipboard.writeText(t).then(()=>toast('已複製，貼給對方就可以'),()=>{const x=document.createElement('textarea');x.value=t;document.body.append(x);x.select();const y=document.execCommand('copy');x.remove();toast(y?'已複製，貼給對方就可以':'這個瀏覽器不能自動複製')})}
 });
 $('find').oninput=draw;
+// 立體畫面：預設是正在印的那件，照真實時間走；也可以點其他訂單來看
+let look=null,fast=false,shown=null,key='',mark=null;const paths=new Map();
+const ST=window.Stage;
+function source(d,no){
+  const got=new Map(),ask=i=>{if(got.has(i)||!d.ix[i])return;got.set(i,null);run('adminPath',{no,i}).then(s=>s?PrintPath.unzip1(s):Promise.reject()).then(v=>{got.set(i,v);for(const k of got.keys())if(Math.abs(k-i)>2)got.delete(k)}).catch(()=>setTimeout(()=>got.delete(i),60000))};
+  return(k,n)=>{const i=(d.ix||[]).findIndex(x=>x[0]===k&&n>=x[1]&&n<=x[2]);if(i<0)return null;ask(i);const x=d.ix[i];if(n>x[2]-Math.max(3,(x[2]-x[1])*.4))ask(i+1);const v=got.get(i);return v?v[n-x[1]]:null};
+}
+function scene(){
+  if(!D||!ST){if(!ST)$('cl').textContent='這個瀏覽器不能顯示立體動畫';return}
+  const now=D.orders.find(o=>o.status==='列印中');let o=look!=null?D.orders.find(x=>x.no===look):null;if(!o){look=null;o=now}
+  $('back').hidden=!(look!=null&&now&&now!==o);$('back').textContent='回到正在印的';
+  if(o&&!paths.has(o.no)){paths.set(o.no,0);run('adminPath',{no:o.no}).then(s=>s?PrintPath.unpack(s):null).then(d=>{paths.set(o.no,d);scene()}).catch(()=>{paths.delete(o.no);$('cl').textContent='動畫讀取失敗'})}
+  const d=o?paths.get(o.no):mark,live=o?.status==='列印中'&&!fast,done=(o?.status==='可取件'||o?.status==='已完成')&&!fast,mode=live?'live':done?'done':'loop';
+  $('cn').textContent=o?`#${o.no} ${o.item}`:'機器現在是空的';$('fast').hidden=!o||!d||o.status==='排隊中'||dead(o);$('fast').textContent=fast?'回到現在':'快轉看全程';
+  $('cv').style.opacity=d?1:.2;$('cl').textContent=d?'':o?(d===0?'讀取動畫中…':'這件沒有動畫資料'):'';
+  if(!d)return;
+  if(shown!==d){shown=d;key='';ST.load(d);ST.set({p:mode==='loop'?0:1,src:o?source(d,o.no):null})}
+  const k=mode+(o?o.no+':'+o.start:'');if(k!==key){key=k;ST.set({mode,play:true,clock:live?()=>pct(o):null,...(mode==='done'?{p:1}:mode==='loop'?{p:0}:{})})}
+}
+if(ST){let n=0;ST.onTick(t=>{if(n++%6||$('cv').style.opacity!=='1')return;$('cl').textContent=(t.layer?`第 ${t.layer} / ${t.total} 層`:'加熱、校正中')+(t.plates>1?`，第 ${t.plate} 盤`:'')+(ST.mode==='live'?'，真實速度':ST.mode==='loop'?'，加速預覽':'')});
+  PrintPath.fromMark().then(d=>{mark=d;scene()});
+  $('fast').onclick=()=>{fast=!fast;scene()};$('back').onclick=()=>{look=null;fast=false;scene()};$('zoom').onclick=()=>{ST.set({near:!ST.near});$('zoom').textContent=ST.near?'看整台機器':'看近一點'}}
 // 設定
 const G=[['收費',['列印費每小時','失敗損耗（%）','每件手續費','最低收費','進位到']],['收款',['街口帳號或說明','街口收款碼圖片','銀行轉帳帳號','取件與付款說明']],['收單',['最多排隊件數','可用噴嘴','最多顏色數']],['網站外觀',['網站名稱','主畫面文字','主畫面 LOGO 圖片']]];
 const matRow=(m,i)=>`<div class="m"><input type="text" data-m="${i}" data-k="type" maxlength="20" aria-label="材料名稱" value="${esc(m.type)}"><input type="number" min="0" data-m="${i}" data-k="price" aria-label="每公斤價格" value="${esc(m.price)}"><label class="tick"><input type="checkbox" data-m="${i}" data-k="on"${m.on?' checked':''}>提供</label><button type="button" data-del="${i}">刪除</button></div>`;

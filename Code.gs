@@ -336,6 +336,16 @@ function adminState() {
     }), mats: config_().mats });
 }
 
+/** 管理頁的動畫：精簡路徑，和真實速度用的完整路徑（一次一小段）。 */
+function adminPath(json) {
+  owner_();
+  var q = JSON.parse(json), r = rows_().filter(function (x) { return Number(x['編號']) === Number(q.no); })[0];
+  var full = q.i !== undefined, id = r ? r[full ? '路徑檔' : '動畫檔'] : '';
+  if (!id) return JSON.stringify('');
+  var t = DriveApp.getFileById(String(id)).getBlob().getDataAsString();
+  return JSON.stringify(full ? t.split('\n')[Number(q.i)] || '' : t);
+}
+
 /** 改一筆訂單。可改：status、start、amount、paid、move（-1 上移、1 下移）。 */
 function adminUpdate(json) {
   owner_();
