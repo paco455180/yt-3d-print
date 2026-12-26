@@ -9,11 +9,8 @@
  *    執行身分：我　／　誰可以存取：所有人　→ 部署，複製 /exec 結尾的網址
  * 5. 把網址填進 GitHub 上 config.js 的 API_URL
  *
- * 管理頁（只有自己能開）：
- * 檔案旁邊按「＋」→ HTML → 取名 admin，貼上 admin.html。再新增一個部署作業，
- * 執行身分：我　／　誰可以存取：只有我自己。這個網址就是管理頁。
- * 要加其他管理員：把試算表和「3D列印排隊檔案」資料夾共用給他編輯，再新增一個部署作業，
- * 執行身分：存取網頁應用程式的使用者　／　誰可以存取：所有已登入 Google 帳戶的使用者。
+ * 管理頁是網站上的 admin.html，用信箱驗證碼登入。
+ * 要增減管理員：把試算表共用給他編輯，或從共用名單移除。
  *
  * 之後改價錢、改狀態都在管理頁或試算表裡改，不用動程式，也不用重新部署。
  *
@@ -103,18 +100,8 @@ function setup() {
   }
 }
 
-/**
- * 管理員打開會看到管理頁，其他人看不到任何訂單資料。身分由 Google 登入確認。
- */
+/** 直接打開網址只會看到這行，用來確認後台有沒有活著。 */
 function doGet() {
-  if (isOwner_()) {
-    return HtmlService.createHtmlOutputFromFile('admin').setTitle('列印管理')
-      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-  }
-  if (Session.getActiveUser().getEmail()) {
-    return HtmlService.createHtmlOutput('<p style="font:18px/1.7 sans-serif;padding:24px">這個 Google 帳號沒有管理權限，請換成管理員的帳號。</p>')
-      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-  }
   return out_({ ok: true, data: '3D 列印排隊後台運作正常' });
 }
 
@@ -123,7 +110,8 @@ function doPost(e) {
   try {
     var q = JSON.parse(e.postData.contents);
     var api = { getState: getState, getLogo: getLogo, addOrder: addOrder, findOrder: findOrder,
-      getPath: getPath, getLayers: getLayers, reportPay: reportPay, cancelOrder: cancelOrder };
+      getPath: getPath, getLayers: getLayers, reportPay: reportPay, cancelOrder: cancelOrder,
+      adminLogin: adminLogin, adminVerify: adminVerify, adminLogout: adminLogout, adminCall: adminCall };
     if (!Object.prototype.hasOwnProperty.call(api, q.fn)) throw new Error('沒有這個功能。');
     return out_({ ok: true, data: JSON.parse(api[q.fn](JSON.stringify(q.arg || {}))) });
   } catch (err) {
@@ -314,21 +302,99 @@ function cancelOrder(json) {
 
 /* ---------- 管理頁用的函式，每一個都先確認是管理員 ---------- */
 
+/* 網站上的管理頁用信箱驗證碼登入。驗證碼只寄給管理員信箱，10 分鐘內有效，錯 5 次作廢。 */
+
+var SIGNED_IN = false; // 只在這一次執行有效，由 adminCall 驗過登入後設定
+
+function admins_() {
+  var ss = book_(), own = ss.getOwner(), list = ss.getEditors().map(function (u) { return u.getEmail().toLowerCase(); });
+  if (own) list.push(own.getEmail().toLowerCase());
+  return list.filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+}
+
+function hash_(s) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8));
+}
+
+/** 不論信箱對不對都回一樣的內容，外人試不出誰是管理員。 */
+function adminLogin(json) {
+  var mail = text_(JSON.parse(json).email, 120).toLowerCase(), id = Utilities.getUuid(), cache = CacheService.getScriptCache();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (admins_().indexOf(mail) >= 0) {
+      var k = 'n_' + hash_(mail), sent = Number(cache.get(k) || 0);
+      if (sent < 6) {
+        cache.put(k, String(sent + 1), 3600);
+        var code = ('00000' + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 12), 16) % 1000000).slice(-6);
+        cache.put('l_' + id, JSON.stringify({ mail: mail, code: hash_(id + code), left: 5 }), 600);
+        MailApp.sendEmail(mail, '列印管理登入驗證碼：' + code, '驗證碼：' + code + '\n\n10 分鐘內有效。如果不是你要登入，不用理會這封信，也不要把驗證碼給別人。');
+      }
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return JSON.stringify({ id: id });
+}
+
+function adminVerify(json) {
+  var q = JSON.parse(json), cache = CacheService.getScriptCache(), k = 'l_' + text_(q.id, 60), lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var s = JSON.parse(cache.get(k) || 'null');
+    if (!s || s.left < 1) throw new Error('驗證碼不對或已過期，請重新寄一次。');
+    if (hash_(q.id + String(q.code || '').replace(/\D/g, '')) !== s.code) {
+      s.left--;
+      cache.put(k, JSON.stringify(s), 600);
+      throw new Error('驗證碼不對或已過期，請重新寄一次。');
+    }
+    cache.remove(k);
+    var p = PropertiesService.getScriptProperties(), all = p.getProperties(), now = Date.now();
+    Object.keys(all).forEach(function (n) { if (n.indexOf('s_') === 0 && JSON.parse(all[n]).exp < now) p.deleteProperty(n); });
+    var token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    p.setProperty('s_' + hash_(token), JSON.stringify({ mail: s.mail, exp: now + 30 * 864e5 }));
+    return JSON.stringify({ token: token });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminLogout(json) {
+  PropertiesService.getScriptProperties().deleteProperty('s_' + hash_(JSON.parse(json).token));
+  return JSON.stringify({ ok: true });
+}
+
+/** 每次都重新確認登入沒過期，而且這個信箱現在還是管理員。 */
+function adminCall(json) {
+  var q = JSON.parse(json), s = JSON.parse(PropertiesService.getScriptProperties().getProperty('s_' + hash_(q.token)) || 'null');
+  if (!q.token || !s || s.exp < Date.now() || admins_().indexOf(s.mail) < 0) throw new Error('請重新登入。');
+  var api = { adminState: adminState, adminUpdate: adminUpdate, adminSettings: adminSettings, adminPath: adminPath, adminFile: adminFile };
+  if (!Object.prototype.hasOwnProperty.call(api, q.fn)) throw new Error('沒有這個功能。');
+  SIGNED_IN = true;
+  try { return api[q.fn](JSON.stringify(q.arg || {})); } finally { SIGNED_IN = false; }
+}
+
+/** 下載朋友上傳的切片檔。 */
+function adminFile(json) {
+  owner_();
+  var no = Number(JSON.parse(json).no), r = rows_().filter(function (x) { return Number(x['編號']) === no; })[0];
+  var id = r && /^https:\/\/drive\.google\.com\//.test(r['檔案']) && (String(r['檔案']).match(/[-\w]{25,}/) || [])[0];
+  if (!id) throw new Error('這件沒有存在雲端硬碟的檔案。');
+  var f = DriveApp.getFileById(id), up = false, it = f.getParents(), dir = PropertiesService.getScriptProperties().getProperty('FOLDER_ID');
+  while (it.hasNext()) if (it.next().getId() === dir) up = true;
+  if (!up) throw new Error('這是對方貼的雲端連結，請直接打開連結下載。');
+  return JSON.stringify({ name: f.getName(), data: Utilities.base64Encode(f.getBlob().getBytes()) });
+}
+
 /** 管理員 = 試算表的擁有者，加上被共用成「編輯者」的人。要增減管理員，改試算表的共用就好。 */
 function isOwner_() {
   var me = Session.getActiveUser().getEmail().toLowerCase();
   if (!me) return false;
-  try {
-    var ss = book_(), own = ss.getOwner();
-    return (own && own.getEmail().toLowerCase() === me) ||
-      ss.getEditors().some(function (u) { return u.getEmail().toLowerCase() === me; });
-  } catch (e) {
-    return false; // 沒有試算表權限的人連開都開不了
-  }
+  try { return admins_().indexOf(me) >= 0; } catch (e) { return false; } // 沒有試算表權限的人連開都開不了
 }
 
 function owner_() {
-  if (!isOwner_()) throw new Error('這個帳號沒有管理權限。');
+  if (!SIGNED_IN && !isOwner_()) throw new Error('這個帳號沒有管理權限。');
 }
 
 function adminState() {
